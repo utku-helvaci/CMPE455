@@ -175,6 +175,16 @@ docker compose --env-file .env.docker exec app od -c -N 64 /app/storage/<stored 
 
 The workspace provides SHA-256 public-key fingerprints for users to compare through a trusted channel. Participants manually rotate their RSA keys every 90 days. Each newly published key gets a higher version, and older public-key versions remain available so archived exchanges can identify the corresponding recipient private key. The server does not enforce the schedule or revoke compromised keys. Key backup and compromise/revocation procedures remain manual.
 
+## Report
+
+`STMA_Report.docx` is the term project report. Its cover page uses the layout of the Lab 2 report, with the EMU logo. To change a name or a date on it, edit `docs/report/cover.json` and run:
+
+```sh
+python3 docs/report/apply_cover.py
+```
+
+The script replaces only the cover (everything before the **Outline** heading) and needs nothing beyond the Python standard library. Close the report in Word or LibreOffice first.
+
 ## Tests
 
 Install `requirements-dev.txt` as described under Local development, then run:

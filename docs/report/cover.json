@@ -1,0 +1,18 @@
+{
+  "university": "Eastern Mediterranean University",
+  "department": "Department of Computer Engineering",
+  "program": "Software Engineering",
+  "course": "CMPE455/CMSE456 Security of Computer Systems and Networks",
+  "report": "Final Report",
+  "subject": "Online Summer Training\nManagement Application (STMA)",
+  "team_members": [
+    "Utku Helvacı - 18000051",
+    "Fehmi Alper Demir - 090701"
+  ],
+  "lecturer": "Prof. Dr. Gürcü Öz",
+  "lab_assistant": "Reza Asar",
+  "year": "2026",
+  "semester": "Fall 2026-2027",
+  "city": "Famagusta",
+  "country": "Turkish Republic of North Cyprus"
+}

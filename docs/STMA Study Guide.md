@@ -441,18 +441,9 @@ Know these before the defense. An honest, prepared answer is much better than be
 - **DES is weak.** A 56-bit key can be broken by trying every key. It is used only because the assignment requires it. A real system would use AES.
 - **Trusting public keys.** Users get each other's public keys from the server. A dishonest server could hand out a fake key. The defence in this project is comparing key fingerprints by another channel, such as by phone.
 
-### The written report is out of date in places
+### The written report matches the program
 
-Section 5 of `STMA_Report.docx` describes an earlier plan. The instructor may compare the report with the running program, so these should be corrected before submission:
-
-| The report says | The program actually |
-| --- | --- |
-| PySide6 desktop interfaces for students and evaluators | Is a website used from a browser; there is no desktop app |
-| WebSocket-based chat (`wss://`) | Asks the server for new messages every 3 seconds over normal HTTPS |
-| Chat does not use the document DES scheme (5.2) | Encrypts chat messages with the same DES, RSA and signature scheme as reports |
-| Alembic manages schema migrations | Does not use Alembic; tables are created at startup |
-| The database stores delivery status | Has no delivery status column |
-| PyCryptodome provides the cryptographic algorithms | Uses PyCryptodome only on the server and in tests; the real encryption runs in the browser with Web Crypto and a hand-written DES |
+Section 5 of `STMA_Report.docx` used to describe an earlier plan (a PySide6 desktop app, WebSocket chat, Alembic, unencrypted chat). It now describes the program as it is: a website, chat that polls every 3 seconds and is encrypted like reports, tables created at startup, and the encryption done in the browser with Web Crypto and a hand-written DES. If the instructor compares the report with the running program, they agree.
 
 ## Likely questions and model answers
 
