@@ -10,6 +10,26 @@ window.clearAccessToken = () => {
   accessToken = null;
 };
 
+// Only a failed request means the server could not be reached. Any other exception is a
+// fault in the page; reporting it as a connection problem hid such faults before.
+class NetworkError extends Error {}
+
+async function request(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch {
+    throw new NetworkError("Could not reach STMA. Check your connection and try again.");
+  }
+}
+
+function describeFailure(error) {
+  if (error instanceof TypeError || error instanceof ReferenceError) {
+    console.error(error);
+    return "Something went wrong in the page. Reload it and try again.";
+  }
+  return error.message;
+}
+
 function showMessage(element, message) {
   element.classList.remove("message-success");
   element.textContent = message;
@@ -31,7 +51,7 @@ function showSignup() {
 }
 
 async function signIn(username, password) {
-  const response = await fetch("/api/auth/login", {
+  const response = await request("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username, password }),
@@ -47,7 +67,7 @@ async function signIn(username, password) {
 
   const result = await response.json();
   accessToken = result.access_token;
-  const accountResponse = await fetch("/api/me", {
+  const accountResponse = await request("/api/me", {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!accountResponse.ok) {
@@ -70,12 +90,7 @@ form.addEventListener("submit", async (event) => {
   } catch (error) {
     if (accessToken && window.stopWorkspace) await window.stopWorkspace();
     accessToken = null;
-    showMessage(
-      loginMessage,
-      error instanceof TypeError
-        ? "Could not reach STMA. Check your connection and try again."
-        : error.message,
-    );
+    showMessage(loginMessage, describeFailure(error));
   } finally {
     submitButton.disabled = false;
   }
@@ -90,7 +105,7 @@ signupForm.addEventListener("submit", async (event) => {
   const username = formData.get("school_id");
 
   try {
-    const response = await fetch("/api/auth/register", {
+    const response = await request("/api/auth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -112,12 +127,7 @@ signupForm.addEventListener("submit", async (event) => {
     signupMessage.classList.add("message-success");
     signupForm.reset();
   } catch (error) {
-    showMessage(
-      signupMessage,
-      error instanceof TypeError
-        ? "Could not reach STMA. Check your connection and try again."
-        : error.message,
-    );
+    showMessage(signupMessage, describeFailure(error));
   } finally {
     submitButton.disabled = false;
   }

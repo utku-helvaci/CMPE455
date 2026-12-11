@@ -64,6 +64,10 @@ def test_registration_login_and_relationship_access(tmp_path):
         assert client.get("/static/login.js").status_code == 200
         assert client.get("/static/workspace.js").status_code == 200
         assert client.get("/static/document-crypto.js").status_code == 200
+        logo = client.get("/static/emu_logo.png")
+        assert logo.status_code == 200
+        assert logo.headers["content-type"] == "image/png"
+        assert 'src="/static/emu_logo.png"' in page.text
         assert 'id="signup-form"' in page.text
         assert "Assign account roles" in page.text
         assert 'id="account-role"' not in page.text

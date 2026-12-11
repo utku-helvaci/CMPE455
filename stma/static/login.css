@@ -598,6 +598,7 @@ button:disabled {
 }
 
 .relationship-name {
+  display: block;
   overflow: hidden;
   font-size: 13px;
   font-weight: 650;
@@ -606,6 +607,7 @@ button:disabled {
 }
 
 .relationship-role {
+  display: block;
   margin-top: 4px;
   color: #8792a2;
   font-size: 11px;
@@ -638,17 +640,11 @@ button:disabled {
   text-align: center;
 }
 
-.empty-icon {
-  display: grid;
-  width: 54px;
-  height: 54px;
+.empty-logo {
+  display: block;
+  width: 72px;
+  height: 72px;
   margin-bottom: 18px;
-  place-items: center;
-  border: 1px solid #e3e9f2;
-  border-radius: 17px;
-  color: #547ab4;
-  background: #fff;
-  font-size: 24px;
 }
 
 .workspace-empty h2 {

@@ -31,6 +31,7 @@ const state = {
   keys: [],
   documentIds: "",
   pollTimer: null,
+  relationshipTimer: null,
   worker: null,
   operationId: 0,
   pendingCrypto: new Map(),
@@ -231,11 +232,55 @@ async function startWorkspace(token, user) {
   state.relationships = await api("/api/relationships");
   renderRelationships();
   setEmptyWorkspace();
+  clearInterval(state.relationshipTimer);
+  state.relationshipTimer = setInterval(refreshRelationships, 5000);
+}
+
+function endSelectedRelationship() {
+  state.relationship = null;
+  clearInterval(state.pollTimer);
+  state.pollTimer = null;
+  setEmptyWorkspace("This relationship has ended. Its history remains stored.");
+}
+
+// Without this the list only loaded at sign-in, so a student who was already signed in
+// never saw the teacher who added them, and a relationship added or ended elsewhere
+// stayed out of date until the next sign-in.
+async function refreshRelationships() {
+  const token = state.token;
+  let relationships;
+  try {
+    relationships = await api("/api/relationships");
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401 && state.token === token) {
+      await stopWorkspace();
+    }
+    return;
+  }
+  if (state.token !== token) return;
+  const summary = (items) =>
+    JSON.stringify(items.map((item) => [item.id, item.student_name, item.evaluator_name]));
+  if (summary(relationships) === summary(state.relationships)) return;
+
+  state.relationships = relationships;
+  const selected = state.relationship
+    ? relationships.find((item) => item.id === state.relationship.id)
+    : null;
+  if (state.relationship && !selected) {
+    renderRelationships();
+    endSelectedRelationship();
+    return;
+  }
+  if (selected) state.relationship = selected;
+  renderRelationships();
+  if (!state.relationship) setEmptyWorkspace();
 }
 
 async function stopWorkspace() {
   clearInterval(state.pollTimer);
   state.pollTimer = null;
+  clearInterval(state.relationshipTimer);
+  state.relationshipTimer = null;
   state.worker?.terminate();
   state.worker = null;
   for (const pending of state.pendingCrypto.values()) {
@@ -580,10 +625,7 @@ async function refreshMessages(relationshipId) {
         const stillAssigned = state.relationships.some((item) => item.id === relationshipId);
         renderRelationships();
         if (!stillAssigned && state.relationship?.id === relationshipId) {
-          state.relationship = null;
-          clearInterval(state.pollTimer);
-          state.pollTimer = null;
-          setEmptyWorkspace("This relationship has ended. Its history remains stored.");
+          endSelectedRelationship();
         }
       } catch (refreshError) {
         showInlineMessage("chat-message", refreshError.message);
