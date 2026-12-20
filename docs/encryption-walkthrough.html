@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>STMA encryption walkthrough</title>
-<meta name="claude:search" content="An animated, interactive walkthrough of how the STMA app signs, DES-encrypts and RSA-wraps chat messages and reports, sends them over HTTPS through nginx, a FastAPI app and PostgreSQL running in Docker, and verifies them in the receiver's browser. Step through the journey, switch between a message and a file, try failure cases, read a stacked bar chart of every part's size in bytes, rotate S and E keys, and watch the Docker containers start and pass a request. Drawn like a survey map with a magenta route.">
+<meta name="description" content="How STMA signs, encrypts, sends and verifies a message, step by step. English and Turkish / İngilizce ve Türkçe.">
+<meta name="claude:search" content="An animated, interactive walkthrough in English and Turkish of how the STMA app signs, DES-encrypts and RSA-wraps chat messages and reports, sends them over HTTPS through nginx, a FastAPI app and PostgreSQL running in Docker, and verifies them in the receiver's browser. Step through the journey, switch between a message and a file, try failure cases, read a stacked bar chart of every part's size in bytes, rotate S and E keys, and watch the Docker containers start and pass a request. Drawn like a survey map.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Overpass+Mono:wght@400;600&family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
@@ -55,6 +56,8 @@ label{font-weight:600}
 .seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:999px;overflow:hidden}
 .seg button{border:0;border-radius:0}
 .toolbar label{display:flex;gap:10px;align-items:center}
+#lang{margin-left:auto}
+@media (max-width:600px){#lang{margin-left:0}}
 
 .mapband{background:var(--sea);padding-top:clamp(14px,2vw,26px)}
 .map{container-type:inline-size}
@@ -69,7 +72,8 @@ label{font-weight:600}
 .nh{display:flex;gap:8px;align-items:center}
 .wire{justify-content:center;text-align:center;padding:10px 2px}
 .wire h3{font-size:14px}
-.wire .sub{color:var(--ink);opacity:.8}
+.wire .sub{color:var(--ink)}
+.wire h3,.wire .sub{position:relative;z-index:2;padding:1px 6px;border-radius:6px;background:var(--sea)}
 .eye{font-size:13px;color:var(--mag);font-weight:600;min-height:3.9em;opacity:0;transition:opacity .4s}
 .eye.on{opacity:1}
 .host{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-content:start}
@@ -82,8 +86,7 @@ label{font-weight:600}
 .dock{height:34px;flex:none;margin-top:auto}
 .node.on,.ctr.on{box-shadow:0 0 0 3px var(--mag)}
 .land.on,.host.on{box-shadow:0 0 0 3px var(--mag),0 0 0 8px var(--sea),0 0 0 9px color-mix(in srgb,var(--brown) 50%,transparent),0 0 0 16px var(--sea),0 0 0 17px color-mix(in srgb,var(--brown) 25%,transparent)}
-.ctr.hit::after{content:"bit flipped";position:absolute;right:8px;top:6px;color:var(--bad);font-size:13px;font-weight:800}
-.ctr.swap::after{content:"swapped";position:absolute;right:8px;top:6px;color:var(--bad);font-size:13px;font-weight:800}
+.ctr.hit::after{content:attr(data-mark);position:absolute;right:8px;top:6px;color:var(--bad);font-size:13px;font-weight:800}
 .route{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;overflow:visible}
 .route .all{fill:none;stroke:var(--mag);stroke-width:2.5;stroke-dasharray:2 7;stroke-linecap:round;opacity:.65}
 .route .done{fill:none;stroke:var(--mag);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
@@ -198,7 +201,7 @@ input[type=range]{width:100%;accent-color:var(--mag);min-height:44px}
 .ctrs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px}
 .ctrs.relay{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 .dctr{position:relative;z-index:2;background:var(--card);border:1.5px dashed var(--brown);border-radius:12px;padding:10px 12px;font-size:14px;display:grid;gap:4px;align-content:start}
-.dctr h3{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.dctr h3{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;align-items:center}
 .dctr ul{margin:0;padding-left:18px;color:var(--muted)}
 .state{font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .state::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--muted)}
@@ -239,51 +242,55 @@ footer p+p{margin-top:8px}
   <div class="wrap">
     <div class="head">
       <div>
-        <h1>Every message is locked before it leaves the browser</h1>
-        <p class="lede" style="margin-top:14px">Follow one chat message, or one report, from the student's browser through HTTPS and three Docker containers to the teacher's browser. Each step names the exact algorithm and the bytes it adds.</p>
+        <h1 data-t="h1">Every message is locked before it leaves the browser</h1>
+        <p class="lede" style="margin-top:14px" data-t="lede">Follow one chat message, or one report, from the student's browser through HTTPS and three Docker containers to the teacher's browser. Each step names the exact algorithm and the bytes it adds.</p>
       </div>
       <div class="legendkey">
-        <p><span class="k s">S<sub>v1</sub></span> signing key: signs, and its public half checks the signature.</p>
-        <p><span class="k e">E<sub>v1</sub></span> encryption key: its public half locks a DES key, its private half unlocks it.</p>
-        <p><span class="k s">S</span><span class="k e">E</span> filled = private, never leaves its owner's browser. <span class="k s pub">S</span><span class="k e pub">E</span> outlined = public, stored on the server. v1, v2 … count rotations.</p>
+        <p data-t="key-s"><span class="k s">S<sub>v1</sub></span> signing key: its private half signs, its public half checks the signature.</p>
+        <p data-t="key-e"><span class="k e">E<sub>v1</sub></span> encryption key: its public half locks a DES key, its private half unlocks it.</p>
+        <p data-t="key-p"><span class="k s">S</span><span class="k e">E</span> filled = private, never leaves its owner's computer. <span class="k s pub">S</span><span class="k e pub">E</span> outlined = public, stored on the server. v1, v2 … is the key's version; each rotation adds one.</p>
       </div>
     </div>
     <div class="toolbar">
-      <div class="seg" role="group" aria-label="What is sent">
-        <button type="button" id="m-message" aria-pressed="true">Chat message</button>
-        <button type="button" id="m-file" aria-pressed="false">Report file</button>
+      <div class="seg" role="group" aria-label="What is sent" data-ta="a-mode">
+        <button type="button" id="m-message" aria-pressed="true" data-t="m-message">Chat message</button>
+        <button type="button" id="m-file" aria-pressed="false" data-t="m-file">Report file</button>
       </div>
-      <label for="scn">Scenario
+      <label for="scn"><span data-t="scn">Scenario</span>
         <select id="scn">
-          <option value="ok">Everything is fine</option>
-          <option value="wrong">The teacher loaded the wrong key</option>
-          <option value="tamper">Someone changes the ciphertext</option>
-          <option value="forged">Someone forges a message</option>
+          <option value="ok" data-t="scn-ok">Everything is fine</option>
+          <option value="wrong" data-t="scn-wrong">The teacher loaded the wrong key</option>
+          <option value="tamper" data-t="scn-tamper">Someone changes the ciphertext</option>
+          <option value="forged" data-t="scn-forged">Someone forges a message</option>
         </select>
       </label>
+      <div class="seg" id="lang" role="group" aria-label="Language / Dil">
+        <button type="button" data-lang="en" lang="en" aria-pressed="true">English</button>
+        <button type="button" data-lang="tr" lang="tr" aria-pressed="false">Türkçe</button>
+      </div>
     </div>
   </div>
 </header>
 
-<section class="band mapband" aria-label="The journey of one message">
+<section class="band mapband" aria-label="The journey of one message" data-ta="a-map">
   <div class="wrap map">
     <div class="stage" id="stage">
       <div class="node land" id="n-student" data-dock="student">
-        <div class="nh"><svg class="ico" viewBox="0 0 34 24" aria-hidden="true"><rect x="5" y="2" width="24" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M1 21h32" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><h3>Student's browser</h3></div>
-        <p class="sub">Web Crypto for RSA and SHA-256, DES in a JavaScript worker</p>
+        <div class="nh"><svg class="ico" viewBox="0 0 34 24" aria-hidden="true"><rect x="5" y="2" width="24" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M1 21h32" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><h3 data-t="student-b">Student's browser</h3></div>
+        <p class="sub" data-t="student-1">Web Crypto for RSA and SHA-256, DES in a JavaScript worker</p>
         <div class="keys"><span class="k s">S<sub>v1</sub></span><span class="k e">E<sub>v1</sub></span> <span class="k e pub">E<sub>v1</sub></span></div>
-        <p class="sub">own private keys, and the teacher's public E</p>
+        <p class="sub" data-t="student-2">own private keys, and the teacher's public E</p>
         <div class="dock"></div>
       </div>
       <div class="node wire" id="n-wire1">
         <div class="dock"></div>
-        <h3>LAN or Wi-Fi</h3><p class="sub">HTTPS, TLS 1.2/1.3</p>
-        <p class="eye" id="eye1">An eavesdropper sees: server IP, port 8000, byte counts, timing</p>
+        <h3 data-t="wire">LAN, Wi‑Fi</h3><p class="sub">HTTPS, TLS 1.2/1.3</p>
+        <p class="eye" id="eye1" data-t="eye1">An eavesdropper sees: server IP, port 8000, byte counts, timing</p>
       </div>
       <div class="node host" id="n-server">
-        <div class="nh"><svg class="ico" viewBox="0 0 34 24" aria-hidden="true"><rect x="7" y="1" width="20" height="22" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 7h12M11 12h12M11 17h6" stroke="currentColor" stroke-width="2"/></svg><h3>Server computer, in Docker</h3></div>
-        <div class="ctr" id="n-nginx"><b>nginx</b><span class="sub">TLS ends here, port 8000 → 443</span><div class="dock"></div></div>
-        <div class="ctr" id="n-app"><b>app</b><span class="sub">FastAPI on Uvicorn: checks, cannot decrypt</span><div class="dock"></div></div>
+        <div class="nh"><svg class="ico" viewBox="0 0 34 24" aria-hidden="true"><rect x="7" y="1" width="20" height="22" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 7h12M11 12h12M11 17h6" stroke="currentColor" stroke-width="2"/></svg><h3 data-t="host">Server computer, in Docker</h3></div>
+        <div class="ctr" id="n-nginx"><b>nginx</b><span class="sub" data-t="c-nginx">TLS ends here, port 8000 → 443</span><div class="dock"></div></div>
+        <div class="ctr" id="n-app"><b>app</b><span class="sub" data-t="c-app">FastAPI on Uvicorn: checks, cannot decrypt</span><div class="dock"></div></div>
         <div class="twin">
           <div class="ctr" id="n-db"><b>db</b><span class="sub">PostgreSQL 16</span><div class="dock"></div></div>
           <div class="ctr" id="n-vol"><b>volume</b><span class="sub">stma_documents</span><div class="dock"></div></div>
@@ -291,14 +298,14 @@ footer p+p{margin-top:8px}
       </div>
       <div class="node wire" id="n-wire2">
         <div class="dock"></div>
-        <h3>LAN or Wi-Fi</h3><p class="sub">HTTPS, TLS 1.2/1.3</p>
-        <p class="eye" id="eye2">Again only TLS records: the same bytes, encrypted twice</p>
+        <h3 data-t="wire">LAN, Wi‑Fi</h3><p class="sub">HTTPS, TLS 1.2/1.3</p>
+        <p class="eye" id="eye2" data-t="eye2">Again only TLS records: the same bytes, encrypted twice</p>
       </div>
       <div class="node land" id="n-teacher">
-        <div class="nh"><svg class="ico" viewBox="0 0 34 24" aria-hidden="true"><rect x="5" y="2" width="24" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M1 21h32" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><h3>Teacher's browser</h3></div>
-        <p class="sub">polls the server every 3 seconds</p>
+        <div class="nh"><svg class="ico" viewBox="0 0 34 24" aria-hidden="true"><rect x="5" y="2" width="24" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M1 21h32" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><h3 data-t="teacher-b">Teacher's browser</h3></div>
+        <p class="sub" data-t="teacher-1">polls the server every 3 seconds</p>
         <div class="keys"><span class="k s">S<sub>v1</sub></span><span class="k e" id="t-loaded">E<sub>v1</sub></span> <span class="k s pub">S<sub>v1</sub></span></div>
-        <p class="sub">own private keys, and the student's public S</p>
+        <p class="sub" data-t="teacher-2">own private keys, and the student's public S</p>
         <div class="dock"></div>
       </div>
       <svg class="route" id="route" aria-hidden="true"><polyline class="all" id="r-all"/><polyline class="done" id="r-done"/></svg>
@@ -314,12 +321,12 @@ footer p+p{margin-top:8px}
       </div>
       <div>
         <div class="ctl">
-          <button type="button" id="b-back">Back</button>
+          <button type="button" id="b-back" data-t="back">Back</button>
           <button type="button" id="b-play" aria-pressed="false">Play</button>
-          <button type="button" id="b-next">Next</button>
-          <button type="button" id="b-restart">Start over</button>
+          <button type="button" id="b-next" data-t="next">Next</button>
+          <button type="button" id="b-restart" data-t="restart">Start over</button>
         </div>
-        <div class="chips" id="chips" role="group" aria-label="Steps"></div>
+        <div class="chips" id="chips" role="group" aria-label="Steps" data-ta="a-steps"></div>
       </div>
     </div>
   </div>
@@ -334,100 +341,100 @@ footer p+p{margin-top:8px}
       </div>
       <div class="inputs">
         <div id="in-message">
-          <label for="msg">Message (up to 4000 characters)</label>
+          <label for="msg" data-t="msg-l">Message (up to 4000 characters)</label>
           <textarea id="msg" maxlength="4000">Hocam, staj raporumu yükledim. Kontrol eder misiniz?</textarea>
         </div>
         <div id="in-file" hidden>
-          <label for="fsize">Report size: <span id="fsize-out"></span></label>
+          <label for="fsize"><span data-t="fsize-l">Report size:</span> <span id="fsize-out"></span></label>
           <input type="range" id="fsize" min="0" max="1000" value="600">
-          <div class="filerow"><label for="fpick">or measure a file of yours</label><input type="file" id="fpick"></div>
-          <p class="small" style="grid-column:auto">The file stays on your computer: only its size and name are used.</p>
+          <div class="filerow"><label for="fpick" data-t="fpick-l">or measure a file of yours</label><input type="file" id="fpick"></div>
+          <p class="small" style="grid-column:auto" data-t="fpick-n">The file stays on your computer: only its size and name are used.</p>
         </div>
       </div>
     </div>
     <div class="bars" id="bars"></div>
     <p class="detail" id="detail" aria-live="polite">Select a part of a bar to see its bytes.</p>
     <div class="facts">
-      <div><h3>Why the signature is inside</h3><p>Signing first and encrypting second hides the signature too: the server cannot even tell who signed. The 4-byte length in front lets the receiver split signature and data again, whatever key size was used.</p></div>
-      <div><h3>Why padding is 1 to 8 bytes</h3><p>DES works on 8-byte blocks. PKCS#7 always adds padding, from 1 to 8 bytes, each holding the count. A package that already fills its last block gets a whole extra block of eight 0x08 bytes, so the receiver can always remove it.</p></div>
-      <div><h3>Why base64 is bigger</h3><p>JSON carries text, so every 3 bytes travel as 4 base64 characters. HTTP headers and about 22 bytes of TLS per record come on top. Inside the database and on disk the parts are stored as raw bytes again.</p></div>
+      <div><h3 data-t="f1h">Why the signature is inside</h3><p data-t="f1">Signing first and encrypting second hides the signature too. The server knows which key version signed, because it stores that id, but it can neither see nor check the signature. The 4-byte length in front lets the receiver split signature and data again, whatever key size was used.</p></div>
+      <div><h3 data-t="f2h">Why padding is 1 to 8 bytes</h3><p data-t="f2">DES works on 8-byte blocks. PKCS#7 always adds padding, from 1 to 8 bytes, each holding the count. A package that already fills its last block gets a whole extra block of eight 0x08 bytes, so the receiver can always remove it.</p></div>
+      <div><h3 data-t="f3h">Why base64 is bigger</h3><p data-t="f3">JSON carries text, so every 3 bytes travel as 4 base64 characters. HTTP headers and about 22 bytes of TLS per record come on top. Inside the database and on disk the parts are stored as raw bytes again.</p></div>
     </div>
   </div>
 </section>
 
 <section class="band keysband" id="keys" aria-labelledby="keys-title">
   <div class="wrap">
-    <h2 id="keys-title">S signs, E locks, and every rotation adds a version</h2>
-    <p class="lede" style="margin-top:12px">Generate keys creates two 3072-bit RSA pairs at once, an S pair and an E pair. The public halves go to the server, which numbers them v1, v2 … per person and purpose and never deletes an old one. Every message and report records the exact key versions it used.</p>
+    <h2 id="keys-title" data-t="k-h">S signs, E locks, and every rotation adds a version</h2>
+    <p class="lede" style="margin-top:12px" data-t="k-l">Generate keys creates two 3072-bit RSA pairs at once, an S pair and an E pair. The public halves go to the server, which numbers them v1, v2 … per person and purpose and keeps the old ones when keys are rotated. Every message and report records the exact key versions it used.</p>
     <div class="kgrid">
-      <div class="kside"><h3>Student's browser</h3><div class="ring" id="ring-student"></div><p class="old" id="old-student"></p></div>
-      <div class="kserver"><h3>Server: table public_keys</h3><table class="ktable"><tbody id="ktable"></tbody></table></div>
-      <div class="kside"><h3>Teacher's browser</h3><div class="ring" id="ring-teacher"></div><p class="old" id="old-teacher"></p></div>
+      <div class="kside"><h3 data-t="student-b">Student's browser</h3><div class="ring" id="ring-student"></div><p class="old" id="old-student"></p></div>
+      <div class="kserver"><h3 data-t="k-srv">Server: table public_keys</h3><table class="ktable"><tbody id="ktable"></tbody></table></div>
+      <div class="kside"><h3 data-t="teacher-b">Teacher's browser</h3><div class="ring" id="ring-teacher"></div><p class="old" id="old-teacher"></p></div>
     </div>
     <div class="kcontrols">
-      <button type="button" id="k-send">Student sends a message</button>
-      <button type="button" id="k-rot-t">Rotate the teacher's keys</button>
-      <button type="button" id="k-rot-s">Rotate the student's keys</button>
-      <label for="k-loaded">Teacher has loaded <select id="k-loaded"></select></label>
+      <button type="button" id="k-send" data-t="k-send">Student sends a message</button>
+      <button type="button" id="k-rot-t" data-t="k-rt">Rotate the teacher's keys</button>
+      <button type="button" id="k-rot-s" data-t="k-rs">Rotate the student's keys</button>
+      <label for="k-loaded"><span data-t="k-loaded">Teacher has loaded</span> <select id="k-loaded"></select></label>
     </div>
     <ol class="msgs" id="msgs"></ol>
     <div class="facts">
-      <div><h3>Two pairs, two jobs</h3><p>S proves who wrote something; E keeps it secret. Keeping them apart means each key does one job: someone who steals an E private key can read, but still cannot sign as its owner.</p></div>
-      <div><h3>What rotation protects</h3><p>A stolen private key opens only the items locked for its version. Items sent after a rotation use the new keys. Old public keys stay on the server, so old signatures can still be checked and old items still say which private key file they need.</p></div>
-      <div><h3>Where private keys live</h3><p>As PKCS#8 .pem files on the owner's computer, downloaded once, and in the browser tab's memory until sign-out. They are never uploaded. Partners compare SHA-256 fingerprints of the public keys by phone to rule out a swapped key.</p></div>
+      <div><h3 data-t="g1h">Two pairs, two jobs</h3><p data-t="g1">S proves who wrote something; E keeps it secret. Keeping them apart means each key does one job: someone who steals an E private key can read, but still cannot sign as its owner.</p></div>
+      <div><h3 data-t="g2h">What rotation protects</h3><p data-t="g2">A stolen private E key opens only the items locked for its version. Items sent after a rotation use the new keys. Old public keys stay on the server, so old signatures can still be checked and old items still say which private key file they need.</p></div>
+      <div><h3 data-t="g3h">Where private keys live</h3><p data-t="g3">As PKCS#8 .pem files on the owner's computer, downloaded when they are made, and in the browser tab's memory until sign-out. They are never uploaded. Partners compare SHA-256 fingerprints of the public keys, for example by phone, to rule out a swapped key.</p></div>
     </div>
   </div>
 </section>
 
 <section class="band dockband" id="docker" aria-labelledby="docker-title">
   <div class="wrap">
-    <h2 id="docker-title">Three containers, one open port</h2>
-    <p class="lede" style="margin-top:12px">deploy/start.sh (start.bat on Windows) writes a random database password and the LAN IP into .env.docker, makes a local certificate authority and a server certificate for that IP, then runs docker compose up. Only nginx can be reached from the network.</p>
+    <h2 id="docker-title" data-t="d-h">Three containers, one way in</h2>
+    <p class="lede" style="margin-top:12px" data-t="d-l">deploy/start.sh (start.bat on Windows) writes a random database password and the LAN IP into .env.docker, makes a local certificate authority and a server certificate for that IP, then runs docker compose up. Only nginx can be reached from the network.</p>
     <div class="dkctl">
-      <button type="button" id="dk-up">Run docker compose up</button>
-      <button type="button" id="dk-req">Send a request</button>
-      <button type="button" id="dk-block">Try db:5432 from the LAN</button>
-      <label for="dk-relay"><input type="checkbox" id="dk-relay"> Show the HeidiSQL relay (expose.sh)</label>
+      <button type="button" id="dk-up" data-t="d-up">Run docker compose up</button>
+      <button type="button" id="dk-req" data-t="d-req">Send a request</button>
+      <button type="button" id="dk-block" data-t="d-block">Try db:5432 from the LAN</button>
+      <label for="dk-relay"><input type="checkbox" id="dk-relay"> <span data-t="d-relay">Show the HeidiSQL relay (expose.sh)</span></label>
     </div>
     <div class="dk" id="dk">
-      <div class="dkl" id="dk-lan"><h3>LAN computers</h3><p class="sub" style="font-size:14px;color:var(--muted)">student and teacher browsers, trusting the project's ca.crt</p></div>
+      <div class="dkl" id="dk-lan"><h3 data-t="d-lan">LAN computers</h3><p class="sub" style="font-size:14px;color:var(--muted)" data-t="d-lan2">student and teacher browsers, trusting the project's ca.crt</p></div>
       <div class="hostbox" id="dk-host">
-        <h3>Server computer, 192.168.1.20 <span style="font-weight:400;font-size:14px;color:var(--muted)">(sample LAN IP)</span></h3>
+        <h3 data-t="d-host">Server computer, 192.168.1.20 <span style="font-weight:400;font-size:14px;color:var(--muted)">(sample LAN IP)</span></h3>
         <div class="ports">
           <span class="port" id="dk-p8000">:8000 → nginx :443 HTTPS</span>
-          <span class="port" id="dk-p8001">:8001 → nginx :80, redirects to HTTPS</span>
-          <span class="port local" id="dk-p5433" hidden>127.0.0.1:5433 → relay, this computer only</span>
+          <span class="port" id="dk-p8001" data-t="d-8001">:8001 → nginx :80, redirects to HTTPS</span>
+          <span class="port local" id="dk-p5433" hidden data-t="d-5433">127.0.0.1:5433 → relay, this computer only</span>
         </div>
         <div class="net">
-          <p class="netname">Docker bridge network “backend”: containers find each other by name through Docker's DNS (127.0.0.11)</p>
+          <p class="netname" data-t="d-net">Docker bridge network “backend”: containers find each other by name through Docker's DNS (127.0.0.11)</p>
           <div class="ctrs" id="dk-ctrs">
-            <div class="dctr" id="dk-nginx" data-state="running"><h3>nginx <span class="state"></span></h3><ul><li>debian bookworm-slim + nginx-light</li><li>TLS with deploy/certs, read-only</li><li>proxy_pass http://app:8000</li></ul></div>
-            <div class="dctr" id="dk-app" data-state="healthy"><h3>app <span class="state"></span></h3><ul><li>python:3.12-slim, Uvicorn on :8000</li><li>runs as user stma (uid 10001)</li><li>health: GET / every 10 s</li></ul></div>
-            <div class="dctr" id="dk-db" data-state="healthy"><h3>db <span class="state"></span></h3><ul><li>postgres:16, :5432 inside only</li><li>password from .env.docker</li><li>health: pg_isready every 5 s</li></ul></div>
-            <div class="dctr" id="dk-relay-c" data-state="running" hidden><h3>stma-db-viewer <span class="state"></span></h3><ul><li>alpine/socat</li><li>forwards to db:5432</li><li>exists while expose.sh runs</li></ul></div>
+            <div class="dctr" id="dk-nginx" data-state="running"><h3>nginx <span class="state"></span></h3><ul><li>debian bookworm-slim + nginx-light</li><li data-t="d-n2">TLS with deploy/certs, read-only</li><li>proxy_pass http://app:8000</li></ul></div>
+            <div class="dctr" id="dk-app" data-state="healthy"><h3>app <span class="state"></span></h3><ul><li data-t="d-a1">python:3.12-slim, Uvicorn on :8000</li><li data-t="d-a2">runs as user stma (uid 10001)</li><li data-t="d-a3">health: GET / every 10 s</li></ul></div>
+            <div class="dctr" id="dk-db" data-state="healthy"><h3>db <span class="state"></span></h3><ul><li data-t="d-d1">postgres:16, :5432 inside only</li><li data-t="d-d2">password from .env.docker</li><li data-t="d-d3">health: pg_isready every 5 s</li></ul></div>
+            <div class="dctr" id="dk-relay-c" data-state="running" hidden><h3>stma-db-viewer <span class="state"></span></h3><ul><li>alpine/socat</li><li data-t="d-r2">forwards to db:5432</li><li data-t="d-r3">exists while expose.sh runs</li></ul></div>
           </div>
         </div>
         <div class="vols">
-          <span class="vol"><b>stma_documents</b> → app:/app/storage (report ciphertexts)</span>
+          <span class="vol" data-t="d-v1"><b>stma_documents</b> → app:/app/storage (report ciphertexts)</span>
           <span class="vol"><b>stma_postgres</b> → db:/var/lib/postgresql/data</span>
-          <span class="vol"><b>./deploy/certs</b> → nginx:/etc/nginx/certs (read-only)</span>
+          <span class="vol" data-t="d-v3"><b>./deploy/certs</b> → nginx:/etc/nginx/certs (read-only)</span>
         </div>
       </div>
       <svg class="links" id="dk-links" aria-hidden="true"></svg>
     </div>
     <p class="dklog" id="dk-log" aria-live="polite">All three containers are up. Press a button to watch them start or pass a request.</p>
     <div class="dkfacts">
-      <div><h3>Start order</h3><p>compose starts db first. app waits until db answers pg_isready, and nginx waits until app answers GET /. restart: unless-stopped brings them back after a crash or a reboot.</p></div>
-      <div><h3>What survives</h3><p>The two named volumes keep the database and the report files when containers are rebuilt. docker compose down keeps them; down -v deletes them for good. Keep .env.docker and deploy/certs/ca.key safe and out of Git.</p></div>
-      <div><h3>What is closed</h3><p>app:8000 and db:5432 are not published, so other computers cannot reach them. HeidiSQL gets in only through expose.sh, a temporary relay bound to 127.0.0.1 on the server itself.</p></div>
+      <div><h3 data-t="h1h">Start order</h3><p data-t="h1t">compose starts db first. app waits until db answers pg_isready, and nginx waits until app answers GET /. restart: unless-stopped brings them back after a crash or a reboot.</p></div>
+      <div><h3 data-t="h2h">What survives</h3><p data-t="h2t">The two named volumes keep the database and the report files when containers are rebuilt. docker compose down keeps them; down -v deletes them for good. Keep .env.docker and deploy/certs/ca.key safe and out of Git.</p></div>
+      <div><h3 data-t="h3h">What is closed</h3><p data-t="h3t">app:8000 and db:5432 are not published, so other computers cannot reach them. HeidiSQL gets in only through expose.sh, a temporary relay bound to 127.0.0.1 on the server itself.</p></div>
     </div>
   </div>
 </section>
 
 <footer class="band">
   <div class="wrap">
-    <p>Sizes assume the 3072-bit RSA keys that STMA generates, so every signature and every locked DES key is 384 bytes. The bytes shown on this page are produced live in your browser with the same algorithms as STMA: Web Crypto for RSA-PSS, RSA-OAEP and SHA-256, and a JavaScript DES checked against the textbook test vector.</p>
-    <p>DES is used because the course assignment requires it. Its 56-bit key can be found by trying every key: a public challenge did so in 22 hours in 1999. A real system would use AES-GCM.</p>
+    <p data-t="foot1">Sizes assume the 3072-bit RSA keys that STMA generates, so every signature and every locked DES key is 384 bytes. The bytes shown on this page are produced live in your browser with the same algorithms as STMA: Web Crypto for RSA-PSS, RSA-OAEP and SHA-256, and a JavaScript DES checked against the textbook test vector.</p>
+    <p data-t="foot2">DES is used because the course assignment requires it. Its 56-bit key can be found by trying every key: a public challenge did so in 22 hours in 1999. A real system would use AES-GCM.</p>
   </div>
 </footer>
 
@@ -437,8 +444,12 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const enc = new TextEncoder();
-const fmt = n => n.toLocaleString("en-US");
-const human = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+/* English and Turkish sit side by side in t(en, tr); the page's fixed text is tagged data-t and its Turkish is in TR. */
+let LANG = "en";
+const t = (en, tr) => LANG === "tr" ? tr : en;
+const num = (n, digits = 0) => n.toLocaleString(t("en-US", "tr-TR"), {minimumFractionDigits: digits, maximumFractionDigits: digits});
+const fmt = n => num(n);
+const human = n => n < 1024 ? `${n} B` : n < 1048576 ? `${num(n / 1024, n < 10240 ? 1 : 0)} KB` : `${num(n / 1048576, 1)} MB`;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const hex = (b, n = 10) => [...b.slice(0, n)].map(x => x.toString(16).padStart(2, "0")).join(" ") + (b.length > n ? " …" : "");
 const b64len = n => Math.ceil(n / 3) * 4;
@@ -513,7 +524,7 @@ const desOk = block(0x0123456789abcdefn, subkeys([0x13,0x34,0x57,0x79,0x9b,0xbc,
 
 /* ---------- live keys and sealing, as STMA does it ---------- */
 const K = {};
-let live = null, outcomes = {}, cryptoNote = "Generating 3072-bit RSA keys in your browser for the live bytes …";
+let live = null, outcomes = {}, cryptoState = "making";
 const PSS = {name: "RSA-PSS", modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256"};
 const OAEP = {...PSS, name: "RSA-OAEP"};
 const gen = (alg, use) => crypto.subtle.generateKey(alg, false, use);
@@ -564,11 +575,98 @@ async function reseal() {
 async function makeKeys() {
   if (!globalThis.crypto?.subtle || !desOk) throw new Error("unavailable");
   [K.stuS, K.teaE, K.stuE] = await Promise.all([gen(PSS, ["sign", "verify"]), gen(OAEP, ["encrypt", "decrypt"]), gen(OAEP, ["encrypt", "decrypt"])]);
-  cryptoNote = "";
+  cryptoState = "ready";
   await reseal();
   [K.teaE2, K.attS] = await Promise.all([gen(OAEP, ["encrypt", "decrypt"]), gen(PSS, ["sign", "verify"])]);
   await scenarios(); renderStep(false);
 }
+
+/* ---------- Turkish for the page's fixed text ---------- */
+const TR = {
+  "h1": "Her mesaj tarayıcıdan çıkmadan kilitlenir",
+  "lede": "Bir sohbet mesajını ya da bir raporu, öğrencinin tarayıcısından HTTPS ve üç Docker konteyneri üzerinden öğretmenin tarayıcısına kadar izleyin. Her adım, kullanılan algoritmayı ve eklediği baytları açıkça söyler.",
+  "key-s": "<span class=\"k s\">S<sub>v1</sub></span> imzalama (signing) anahtarı: özel yarısı imzalar, açık yarısı imzayı doğrular.",
+  "key-e": "<span class=\"k e\">E<sub>v1</sub></span> şifreleme (encryption) anahtarı: açık yarısı bir DES anahtarını kilitler, özel yarısı açar.",
+  "key-p": "<span class=\"k s\">S</span><span class=\"k e\">E</span> dolu = özel anahtar, sahibinin bilgisayarından hiç çıkmaz. <span class=\"k s pub\">S</span><span class=\"k e pub\">E</span> çerçeveli = açık anahtar, sunucuda saklanır. v1, v2 … anahtarın sürümüdür; her yenileme sayıyı bir artırır.",
+  "a-mode": "Gönderilen",
+  "m-message": "Sohbet mesajı",
+  "m-file": "Rapor dosyası",
+  "scn": "Senaryo",
+  "scn-ok": "Her şey yolunda",
+  "scn-wrong": "Öğretmen yanlış anahtarı yükledi",
+  "scn-tamper": "Biri şifreli metni değiştirir",
+  "scn-forged": "Biri sahte mesaj koyar",
+  "a-map": "Bir mesajın yolculuğu",
+  "student-b": "Öğrencinin tarayıcısı",
+  "teacher-b": "Öğretmenin tarayıcısı",
+  "student-1": "RSA ve SHA-256 için Web Crypto, DES için JavaScript worker",
+  "student-2": "kendi özel anahtarları ve öğretmenin açık E anahtarı",
+  "wire": "Yerel ağ, Wi‑Fi",
+  "eye1": "Ağı dinleyen biri şunları görür: sunucu IP'si, 8000 portu, bayt sayıları, zamanlama",
+  "host": "Sunucu bilgisayar, Docker içinde",
+  "c-nginx": "TLS burada biter, port 8000 → 443",
+  "c-app": "Uvicorn üzerinde FastAPI: denetler, çözemez",
+  "eye2": "Yine yalnızca TLS kayıtları: aynı baytlar, iki kat şifreli",
+  "teacher-1": "sunucuya 3 saniyede bir sorar",
+  "teacher-2": "kendi özel anahtarları ve öğrencinin açık S anahtarı",
+  "back": "Geri",
+  "next": "İleri",
+  "restart": "Baştan başla",
+  "a-steps": "Adımlar",
+  "msg-l": "Mesaj (en çok 4000 karakter)",
+  "fsize-l": "Rapor boyutu:",
+  "fpick-l": "ya da kendi dosyanızı ölçün",
+  "fpick-n": "Dosya bilgisayarınızda kalır: yalnızca boyutu ve adı kullanılır.",
+  "f1h": "İmza neden içeride",
+  "f1": "Önce imzalayıp sonra şifrelemek imzayı da gizler. Sunucu hangi anahtar sürümünün imzaladığını bilir, çünkü kimliğini saklar; ama imzayı ne görebilir ne de denetleyebilir. Baştaki 4 baytlık uzunluk, anahtar boyutu ne olursa olsun alıcının imza ile veriyi yeniden ayırmasını sağlar.",
+  "f2h": "Dolgu neden 1 ile 8 bayt arası",
+  "f2": "DES 8 baytlık bloklarla çalışır. PKCS#7 her zaman 1 ile 8 bayt arasında dolgu ekler ve her dolgu baytı bu sayıyı taşır. Son bloğu zaten dolu olan bir pakete, sekiz tane 0x08 baytından oluşan fazladan bir blok eklenir; böylece alıcı dolguyu her zaman atabilir.",
+  "f3h": "Base64 neden daha büyük",
+  "f3": "JSON metin taşır; bu yüzden her 3 bayt, 4 base64 karakteri olarak yol alır. Üstüne HTTP başlıkları ve TLS kaydı başına yaklaşık 22 bayt eklenir. Veritabanında ve diskte parçalar yeniden ham bayt olarak saklanır.",
+  "k-h": "S imzalar, E kilitler, her yenileme bir sürüm ekler",
+  "k-l": "“Generate keys” (anahtar üret) düğmesi aynı anda 3072 bitlik iki RSA çifti oluşturur: bir S çifti ve bir E çifti. Açık yarılar sunucuya gider; sunucu onları kişi ve amaç başına v1, v2 … diye numaralar ve yenileme sırasında eskileri silmez. Her mesaj ve rapor, tam olarak hangi anahtar sürümlerini kullandığını kaydeder.",
+  "k-srv": "Sunucu: public_keys tablosu",
+  "k-send": "Öğrenci mesaj gönderir",
+  "k-rt": "Öğretmenin anahtarlarını yenile",
+  "k-rs": "Öğrencinin anahtarlarını yenile",
+  "k-loaded": "Öğretmenin yüklediği:",
+  "g1h": "İki çift, iki görev",
+  "g1": "S bir şeyi kimin yazdığını kanıtlar; E onu gizli tutar. Ayrı olmaları, her anahtarın tek bir iş yapması demektir: bir özel E anahtarını çalan kişi okuyabilir, ama sahibinin adına imza atamaz.",
+  "g2h": "Yenileme neyi korur",
+  "g2": "Çalınan bir özel E anahtarı yalnızca kendi sürümü için kilitlenmiş öğeleri açar. Yenilemeden sonra gönderilenler yeni anahtarları kullanır. Eski açık anahtarlar sunucuda kalır; böylece eski imzalar hâlâ doğrulanabilir ve eski öğeler hangi özel anahtar dosyasını istediklerini söyleyebilir.",
+  "g3h": "Özel anahtarlar nerede durur",
+  "g3": "Sahibinin bilgisayarında, üretildiklerinde indirilen PKCS#8 .pem dosyaları olarak ve oturum kapanana kadar tarayıcı sekmesinin belleğinde. Hiçbir zaman sunucuya yüklenmezler. Taraflar, araya başka bir anahtar konmadığından emin olmak için açık anahtarların SHA-256 parmak izlerini örneğin telefonda karşılaştırır.",
+  "d-h": "Üç konteyner, dışarıya tek kapı",
+  "d-l": "deploy/start.sh (Windows'ta start.bat), .env.docker dosyasına rastgele bir veritabanı parolası ile yerel ağ IP'sini yazar, yerel bir sertifika otoritesi ve bu IP için bir sunucu sertifikası üretir, sonra docker compose up çalıştırır. Ağdan yalnızca nginx'e ulaşılabilir.",
+  "d-up": "docker compose up çalıştır",
+  "d-req": "Bir istek gönder",
+  "d-block": "Yerel ağdan db:5432'yi dene",
+  "d-relay": "HeidiSQL aktarıcısını göster (expose.sh)",
+  "d-lan": "Yerel ağdaki bilgisayarlar",
+  "d-lan2": "projenin ca.crt dosyasına güvenen öğrenci ve öğretmen tarayıcıları",
+  "d-host": "Sunucu bilgisayar, 192.168.1.20 <span style=\"font-weight:400;font-size:14px;color:var(--muted)\">(örnek yerel ağ IP'si)</span>",
+  "d-8001": ":8001 → nginx :80, HTTPS'e yönlendirir",
+  "d-5433": "127.0.0.1:5433 → aktarıcı, yalnızca bu bilgisayar",
+  "d-net": "“backend” adlı Docker köprü ağı: konteynerler birbirini Docker'ın DNS'i (127.0.0.11) üzerinden adlarıyla bulur",
+  "d-n2": "TLS için deploy/certs, salt okunur",
+  "d-a1": "python:3.12-slim, :8000'de Uvicorn",
+  "d-a2": "stma kullanıcısıyla çalışır (uid 10001)",
+  "d-a3": "sağlık: 10 sn'de bir GET /",
+  "d-d1": "postgres:16, :5432 yalnızca içeride",
+  "d-d2": "parola .env.docker dosyasından",
+  "d-d3": "sağlık: 5 sn'de bir pg_isready",
+  "d-r2": "db:5432'ye aktarır",
+  "d-r3": "expose.sh çalıştığı sürece vardır",
+  "d-v1": "<b>stma_documents</b> → app:/app/storage (raporların şifreli metinleri)",
+  "d-v3": "<b>./deploy/certs</b> → nginx:/etc/nginx/certs (salt okunur)",
+  "h1h": "Başlama sırası",
+  "h1t": "compose önce db'yi başlatır. app, db pg_isready'ye yanıt verene kadar; nginx ise app GET / isteğine yanıt verene kadar bekler. restart: unless-stopped, bir çökmeden ya da yeniden başlatmadan sonra onları geri getirir.",
+  "h2h": "Neler kalıcı",
+  "h2t": "İki adlandırılmış volume, konteynerler yeniden oluşturulsa bile veritabanını ve rapor dosyalarını korur. docker compose down onlara dokunmaz; down -v kalıcı olarak siler. .env.docker ve deploy/certs/ca.key dosyalarını güvende ve Git'in dışında tutun.",
+  "h3h": "Neler kapalı",
+  "h3t": "app:8000 ve db:5432 dışarıya açılmaz; bu yüzden diğer bilgisayarlar onlara ulaşamaz. HeidiSQL yalnızca expose.sh ile girer: sunucunun kendisinde 127.0.0.1'e bağlı, geçici bir aktarıcı.",
+  "foot1": "Boyutlar, STMA'nın ürettiği 3072 bitlik RSA anahtarlarına göredir; bu yüzden her imza ve her kilitli DES anahtarı 384 bayttır. Bu sayfada görünen baytlar, STMA ile aynı algoritmalarla tarayıcınızda canlı üretilir: RSA-PSS, RSA-OAEP ve SHA-256 için Web Crypto, DES için de ders kitabındaki test vektörüyle denetlenmiş bir JavaScript kodu. STMA'nın kendi arayüzü İngilizcedir; bu yüzden ekrandaki yazıları İngilizce alıntılanıp Türkçe açıklanmıştır.",
+  "foot2": "DES, ders ödevi gerektirdiği için kullanılıyor. 56 bitlik anahtarı, bütün anahtarlar denenerek bulunabilir: 1999'da herkese açık bir yarışmada bu 22 saat sürdü. Gerçek bir sistem AES-GCM kullanırdı."};
 
 /* ---------- sizes ---------- */
 function sizes() {
@@ -584,8 +682,9 @@ function sizes() {
 
 /* ---------- the journey ---------- */
 const STEPS = [
-  ["write", "Write"], ["sign", "Sign"], ["pack", "Pack"], ["des", "DES"], ["wrap", "Lock key"], ["https", "HTTPS"],
-  ["nginx", "nginx"], ["check", "Check"], ["store", "Store"], ["fetch", "Fetch"], ["unwrap", "Unlock key"], ["decrypt", "Decrypt"], ["verify", "Verify"]];
+  ["write", "Write", "Yaz"], ["sign", "Sign", "İmzala"], ["pack", "Pack", "Paketle"], ["des", "DES", "DES"], ["wrap", "Lock key", "Anahtarı kilitle"],
+  ["https", "HTTPS", "HTTPS"], ["nginx", "nginx", "nginx"], ["check", "Check", "Denetle"], ["store", "Store", "Sakla"], ["fetch", "Fetch", "Getir"],
+  ["unwrap", "Unlock key", "Anahtarı aç"], ["decrypt", "Decrypt", "Şifreyi çöz"], ["verify", "Verify", "Doğrula"]];
 const FAIL_AT = {"wrong-key": "unwrap", damaged: "decrypt", signature: "verify"};
 const DEFAULT_CODE = {wrong: "wrong-key", tamper: "signature", forged: "signature"};
 const where = id => ({https: "wire1", nginx: "nginx", check: "app", store: S.mode === "file" ? "vol" : "db"})[id] || (["fetch", "unwrap", "decrypt", "verify"].includes(id) ? "teacher" : "student");
@@ -595,84 +694,144 @@ const NODE = {student: "#n-student", wire1: "#n-wire1", nginx: "#n-nginx", app: 
 function failCode() { return S.scn === "ok" ? null : (outcomes[S.scn]?.code ?? DEFAULT_CODE[S.scn]); }
 function lastStep() { const c = failCode(); return c ? STEPS.findIndex(s => s[0] === FAIL_AT[c]) : STEPS.length - 1; }
 
+/* STMA's own interface is in English, so its messages are quoted as they appear; the Turkish text explains them. */
 function info(id, p) {
-  const m = p.two, what = m ? "text" : "file", f = failCode(), failing = f && FAIL_AT[f] === id;
-  const o = outcomes[S.scn === "ok" ? "ok" : S.scn];
+  const m = p.two, f = failCode(), failing = f && FAIL_AT[f] === id, forged = S.scn === "forged";
+  const Spriv = key("S", 1), Spub = key("S", 1, 1), Epriv = key("E", 1), Epub = key("E", 1, 1);
+  const sealed = [["ct", p.ct], ["iv", 8], ["wk", 384], ...(m ? [["wk2", 384]] : [])];
+  const bytes = n => t(`${fmt(n)} B`, `${fmt(n)} B`);
   switch (id) {
-    case "write": return {t: m ? "The student writes a message" : "The student picks a report",
-      h: m ? `“${esc(S.text.slice(0, 70))}${S.text.length > 70 ? "…" : ""}” is ${fmt(p.n)} bytes as UTF-8: Turkish letters such as ğ and ş take two bytes each. Nothing has left the browser.`
-           : `${esc(S.name)} is ${human(p.n)}. The browser reads it into memory; nothing is uploaded yet. STMA accepts reports up to 14 MB.`,
-      parts: [["data", p.n]], label: m ? `text ${fmt(p.n)} B` : `file ${human(p.n)}`};
-    case "sign": return {t: "Sign it with the student's S",
-      h: `The browser hashes the ${what} with SHA-256 and signs the hash with the student's private ${key("S", 1)} (RSA-PSS with a 32-byte salt). A 3072-bit key always gives a 384-byte signature. Before going on, the browser checks the new signature with the public ${key("S", 1, 1)} stored on the server, so a wrong key file is caught before anything is sent.`,
-      parts: [["sig", 384], ["data", p.n]], label: `signed ${fmt(384 + p.n)} B`};
-    case "pack": return {t: "Pack the signature and the data",
-      h: `One package: 4 bytes giving the signature's length (00 00 01 80 is 384), then the signature, then the ${what}: ${fmt(p.pkg)} bytes. Signing before encrypting means that later even the signature is hidden.`,
-      parts: [["len", 4], ["sig", 384], ["data", p.n]], label: `package ${fmt(p.pkg)} B`};
-    case "des": return {t: "Encrypt it with a new DES key",
-      h: `The browser draws 8 random bytes for a DES key and 8 for an IV. DES-CBC encrypts the package 8 bytes at a time, mixing each block with the previous ciphertext block so that repeated text does not repeat. PKCS#7 adds ${p.pad} padding byte${p.pad > 1 ? "s" : ""} of value ${p.pad} to reach a multiple of 8: ${fmt(p.ct)} bytes of ciphertext. Every ${m ? "message" : "report"} gets its own DES key, the session key.`,
-      parts: [["ct", p.ct]], label: `DES ciphertext ${fmt(p.ct)} B`};
-    case "wrap": return m
-      ? {t: "Lock the DES key twice with E", h: `RSA-OAEP with SHA-256 locks the 8-byte DES key with the teacher's public ${key("E", 1, 1)}: 384 bytes that only the teacher's private ${key("E", 1)} can open. A second copy is locked with the student's own public ${key("E", 1, 1)}, so the student can reread the conversation after signing in again. The plain DES key is then forgotten.`,
-         parts: [["ct", p.ct], ["iv", 8], ["wk", 384], ["wk2", 384]], label: `sealed ${fmt(p.stored)} B`}
-      : {t: "Lock the DES key with the teacher's E", h: `RSA-OAEP with SHA-256 locks the 8-byte DES key with the teacher's public ${key("E", 1, 1)}: 384 bytes that only the teacher's private ${key("E", 1)} can open. A report gets only this one copy; in the student's own list it simply shows as Sent. The plain DES key is then forgotten.`,
-         parts: [["ct", p.ct], ["iv", 8], ["wk", 384]], label: `sealed ${fmt(p.stored)} B`};
-    case "https": return {t: "Send it over HTTPS",
-      h: `The browser posts JSON to /api/relationships/…/${m ? "messages" : "documents"}: the binary parts as base64 (${fmt(p.json)} bytes), the ids of the key versions used, and the login token in the Authorization header. TLS then encrypts the whole HTTP request again. Someone on the Wi-Fi sees the server's IP, port 8000, how many bytes and when, but no header and no content.`,
-      parts: [["json", 1]], label: "TLS records", cls: "tls"};
-    case "nginx": return {t: "nginx ends TLS",
-      h: `nginx holds the server certificate and its private key, made by start.sh and signed by the project's own certificate authority that the computers trust. It decrypts TLS and forwards plain HTTP to app:8000 inside the Docker network, adding X-Forwarded-For and X-Forwarded-Proto. Even here the content is DES ciphertext.`,
-      parts: [["ct", p.b64ct], ["iv", 12], ["wk", 512], ...(m ? [["wk2", 512]] : []), ["json", Math.max(p.json - p.b64ct - 12 - 512 * (m ? 2 : 1), 1)]], label: `JSON ${fmt(p.json)} B`};
-    case "check": return {t: "The app checks it, and cannot read it",
-      h: `FastAPI hashes the login token with SHA-256 to find the session and checks that the sender belongs to this student–teacher pair. It decodes the base64 and refuses anything wrong: ciphertext that is not whole 8-byte blocks or larger than ${m ? "20 KB" : "15 MB"}, an IV that is not 8 bytes, a key id of the wrong person or purpose, or a locked key that is not exactly 384 bytes. It has no private key, so it cannot decrypt.`,
-      parts: [["ct", p.ct], ["iv", 8], ["wk", 384], ...(m ? [["wk2", 384]] : [])], label: "checked"};
+    case "write": return {
+      t: m ? t("The student writes a message", "Öğrenci bir mesaj yazar") : t("The student picks a report", "Öğrenci bir rapor seçer"),
+      h: m ? (q => t(
+            `${q} is ${fmt(p.n)} bytes as UTF-8: Turkish letters such as ğ and ş take two bytes each. Nothing has left the browser.`,
+            `${q} UTF-8 olarak ${fmt(p.n)} bayt tutar: ğ ve ş gibi Türkçe harflerin her biri iki bayttır. Henüz tarayıcıdan hiçbir şey çıkmadı.`))(`“${esc(S.text.slice(0, 70))}${S.text.length > 70 ? "…" : ""}”`)
+        : t(`${esc(S.name)} is ${human(p.n)}. The browser reads it into memory; nothing is uploaded yet. STMA accepts reports up to 14 MB.`,
+            `${esc(S.name)} dosyası ${human(p.n)} boyutunda. Tarayıcı onu belleğe okur; henüz hiçbir şey yüklenmedi. STMA en fazla 14 MB'lık raporları kabul eder.`),
+      parts: [["data", p.n]], label: m ? `${t("text", "metin")} ${bytes(p.n)}` : `${t("file", "dosya")} ${human(p.n)}`};
+    case "sign": return {
+      t: t("Sign it with the student's S", "Öğrencinin S anahtarıyla imzala"),
+      h: t(`The browser hashes the ${m ? "text" : "file"} with SHA-256 and signs the hash with the student's private ${Spriv} (RSA-PSS with a 32-byte salt). A 3072-bit key always gives a 384-byte signature. Before going on, the browser checks the new signature with the public ${Spub} stored on the server, so a wrong key file is caught before anything is sent.`,
+           `Tarayıcı ${m ? "metnin" : "dosyanın"} SHA-256 özetini çıkarır ve bu özeti öğrencinin özel ${Spriv} anahtarıyla imzalar (RSA-PSS, 32 baytlık tuz). 3072 bitlik bir anahtar her zaman 384 baytlık imza üretir. Tarayıcı devam etmeden önce yeni imzayı sunucuda duran açık ${Spub} anahtarıyla denetler; böylece yanlış bir anahtar dosyası, hiçbir şey gönderilmeden fark edilir.`),
+      parts: [["sig", 384], ["data", p.n]], label: `${t("signed", "imzalı")} ${bytes(384 + p.n)}`};
+    case "pack": return {
+      t: t("Pack the signature and the data", "İmzayı ve veriyi paketle"),
+      h: t(`One package: 4 bytes giving the signature's length (00 00 01 80 is 384), then the signature, then the ${m ? "text" : "file"}: ${fmt(p.pkg)} bytes. Signing before encrypting means that later even the signature is hidden.`,
+           `Tek bir paket: önce imzanın uzunluğunu söyleyen 4 bayt (00 00 01 80, yani 384), sonra imza, sonra ${m ? "metin" : "dosya"}; toplam ${fmt(p.pkg)} bayt. Önce imzalayıp sonra şifrelemek, imzanın kendisini de gizler.`),
+      parts: [["len", 4], ["sig", 384], ["data", p.n]], label: `${t("package", "paket")} ${bytes(p.pkg)}`};
+    case "des": return {
+      t: t("Encrypt it with a new DES key", "Yeni bir DES anahtarıyla şifrele"),
+      h: t(`The browser draws 8 random bytes for a DES key and 8 for an IV. DES-CBC encrypts the package 8 bytes at a time, mixing each block with the previous ciphertext block so that repeated text does not repeat. PKCS#7 adds ${p.pad} padding byte${p.pad > 1 ? "s" : ""} of value ${p.pad} to reach a multiple of 8: ${fmt(p.ct)} bytes of ciphertext. Every ${m ? "message" : "report"} gets its own DES key, the session key.`,
+           `Tarayıcı DES anahtarı için 8, IV (başlangıç vektörü) için de 8 rastgele bayt üretir. DES-CBC paketi 8 baytlık bloklar hâlinde şifreler ve her bloğu bir önceki şifreli blokla karıştırır; böylece tekrar eden metin, şifreli hâlinde tekrar etmez. PKCS#7, uzunluğu 8'in katına tamamlamak için değeri ${p.pad} olan ${p.pad} dolgu baytı ekler: ${fmt(p.ct)} bayt şifreli metin. Her ${m ? "mesajın" : "raporun"} kendi DES anahtarı vardır; buna oturum anahtarı denir.`),
+      parts: [["ct", p.ct]], label: `${t("DES ciphertext", "DES şifreli metni")} ${bytes(p.ct)}`};
+    case "wrap": return {
+      t: m ? t("Lock the DES key twice with E", "DES anahtarını E ile iki kez kilitle") : t("Lock the DES key with the teacher's E", "DES anahtarını öğretmenin E anahtarıyla kilitle"),
+      h: t(`RSA-OAEP with SHA-256 locks the 8-byte DES key with the teacher's public ${Epub}: 384 bytes that only the teacher's private ${Epriv} can open. ${m
+              ? `A second copy is locked with the student's own public ${Epub}, so the student can reread the conversation after signing in again.`
+              : `A report gets only this one copy; in the student's own list it simply shows as Sent.`} The plain DES key is then forgotten.`,
+           `SHA-256 kullanan RSA-OAEP, 8 baytlık DES anahtarını öğretmenin açık ${Epub} anahtarıyla kilitler: ortaya yalnızca öğretmenin özel ${Epriv} anahtarının açabildiği 384 bayt çıkar. ${m
+              ? `İkinci bir kopya öğrencinin kendi açık ${Epub} anahtarıyla kilitlenir; böylece öğrenci yeniden giriş yaptığında konuşmayı tekrar okuyabilir.`
+              : `Raporda yalnızca bu tek kopya vardır; rapor, öğrencinin kendi listesinde sadece “Sent” (gönderildi) olarak görünür.`} Kilitsiz DES anahtarı ardından unutulur.`),
+      parts: sealed, label: `${t("sealed", "mühürlü")} ${bytes(p.stored)}`};
+    case "https": return {
+      t: t("Send it over HTTPS", "HTTPS üzerinden gönder"),
+      h: t(`The browser posts ${fmt(p.json)} bytes of JSON to /api/relationships/…/${m ? "messages" : "documents"}: the binary parts as base64 and the ids of the key versions used. The login token goes in the Authorization header. TLS then encrypts the whole HTTP request again. Someone on the Wi-Fi sees the server's IP, port 8000, how many bytes and when, but no header and no content.`,
+           `Tarayıcı /api/relationships/…/${m ? "messages" : "documents"} adresine ${fmt(p.json)} baytlık JSON gönderir: ikili parçalar base64 olarak, yanında da kullanılan anahtar sürümlerinin kimlikleri. Oturum belirteci (token) Authorization başlığında gider. Ardından TLS bütün HTTP isteğini bir kez daha şifreler. Wi-Fi'ı dinleyen biri sunucunun IP'sini, 8000 portunu, kaç bayt gittiğini ve ne zaman gittiğini görür; başlıkları ve içeriği göremez.`),
+      parts: [["json", 1]], label: t("TLS records", "TLS kayıtları"), cls: "tls"};
+    case "nginx": return {
+      t: t("nginx ends TLS", "TLS nginx'te biter"),
+      h: t(`nginx holds the server certificate and its private key, made by start.sh and signed by the project's own certificate authority that the computers trust. It decrypts TLS and forwards plain HTTP to app:8000 inside the Docker network, adding X-Forwarded-For and X-Forwarded-Proto. Even here the content is DES ciphertext.`,
+           `nginx, sunucu sertifikasını ve onun özel anahtarını tutar. Bunları start.sh üretir; sertifikayı, bilgisayarların güvendiği projeye ait sertifika otoritesi imzalar. nginx TLS'i çözer ve isteği Docker ağının içinde düz HTTP olarak app:8000 adresine iletir; X-Forwarded-For ve X-Forwarded-Proto başlıklarını ekler. İçerik burada bile DES ile şifrelidir.`),
+      parts: [["ct", p.b64ct], ["iv", 12], ["wk", 512], ...(m ? [["wk2", 512]] : []), ["json", Math.max(p.json - p.b64ct - 12 - 512 * (m ? 2 : 1), 1)]], label: `JSON ${bytes(p.json)}`};
+    case "check": return {
+      t: t("The app checks it, and cannot read it", "Uygulama denetler ama okuyamaz"),
+      h: t(`FastAPI hashes the login token with SHA-256 to find the session and checks that the sender belongs to this student–teacher pair. It decodes the base64 and refuses anything wrong: ciphertext that is not whole 8-byte blocks or larger than ${m ? "20 KB" : "15 MB"}, an IV that is not 8 bytes, a key id of the wrong person or purpose, or a locked key that is not exactly 384 bytes. It has no private key, so it cannot decrypt.`,
+           `FastAPI, oturumu bulmak için belirtecin SHA-256 özetini alır ve gönderenin bu öğrenci–öğretmen çiftine ait olduğunu denetler. Base64'ü çözer ve hatalı olan her şeyi reddeder: 8 baytlık tam bloklardan oluşmayan ya da ${m ? "20 KB" : "15 MB"} sınırını aşan şifreli metin, 8 bayt olmayan IV, yanlış kişiye veya amaca ait anahtar kimliği, tam 384 bayt olmayan kilitli anahtar. Uygulamada özel anahtar yoktur; bu yüzden şifreyi çözemez.`),
+      parts: sealed, label: t("checked", "denetlendi")};
     case "store": {
-      const extra = S.scn === "tamper" ? ` <b>Here someone with database access flips one bit of the ciphertext.</b>`
-        : S.scn === "forged" ? ` <b>Here someone with database access swaps in a message of their own.</b> Locking a DES key for the teacher is easy, because ${key("E", 1, 1)} is public. They sign with their own key and leave signing_key_id pointing at the student's ${key("S", 1, 1)}.` : "";
+      const bad = S.scn === "tamper" || forged;
+      const extra = S.scn === "tamper"
+        ? t(` <b>Here someone with access to the server flips one bit of the ciphertext.</b>`, ` <b>Burada sunucuya erişimi olan biri, şifreli metnin tek bir bitini değiştirir.</b>`)
+        : forged ? t(` <b>Here someone with access to the server swaps in a ${m ? "message" : "report"} of their own.</b> Locking a DES key for the teacher is easy, because ${Epub} is public. They sign with their own key and leave signing_key_id pointing at the student's ${Spub}.`,
+                     ` <b>Burada sunucuya erişimi olan biri, ${m ? "mesajın" : "raporun"} yerine kendininkini koyar.</b> Öğretmen için bir DES anahtarı kilitlemek kolaydır, çünkü ${Epub} herkese açıktır. Sahteci kendi anahtarıyla imzalar ve signing_key_id alanını öğrencinin ${Spub} anahtarını gösterir hâlde bırakır.`) : "";
       return m
-        ? {t: "Stored as bytes in PostgreSQL", h: `One row in chat_messages: ciphertext, iv, wrapped_des_key, sender_wrapped_des_key, and the ids of the keys used: the teacher's ${key("E", 1, 1)}, the student's ${key("E", 1, 1)} and ${key("S", 1, 1)}. Whoever reads the database sees only these bytes.${extra}`,
-           parts: [["ct", p.ct], ["iv", 8], ["wk", 384], ["wk2", 384]], label: `row ${fmt(p.stored)} B`, cls: S.scn === "ok" || S.scn === "wrong" ? "" : "bad"}
-        : {t: "Stored as a file on the volume", h: `The ciphertext is written to /app/storage/<random id> on the stma_documents volume; the documents table keeps the name, size, IV, locked key and key ids. On disk the report is no more readable than on the wire.${extra}`,
-           parts: [["ct", p.ct], ["iv", 8], ["wk", 384]], label: `file ${human(p.ct)}`, cls: S.scn === "ok" || S.scn === "wrong" ? "" : "bad"};
+        ? {t: t("Stored as bytes in PostgreSQL", "PostgreSQL'de bayt olarak saklanır"),
+           h: t(`One row in chat_messages: ciphertext, iv, wrapped_des_key, sender_wrapped_des_key, and the ids of the keys used: the teacher's ${Epub}, the student's ${Epub} and ${Spub}. Whoever reads the database sees only these bytes, who sent them and when.`,
+                `chat_messages tablosunda tek bir satır: ciphertext, iv, wrapped_des_key, sender_wrapped_des_key ve kullanılan anahtarların kimlikleri: öğretmenin ${Epub}, öğrencinin ${Epub} ve ${Spub} anahtarları. Veritabanını okuyan biri yalnızca bu baytları, kimin gönderdiğini ve zamanını görür.`) + extra,
+           parts: sealed, label: `${t("row", "satır")} ${bytes(p.stored)}`, cls: bad ? "bad" : ""}
+        : {t: t("Stored as a file on the volume", "Volume üzerinde dosya olarak saklanır"),
+           h: t(`The ciphertext is written to /app/storage/&lt;random id&gt; on the stma_documents volume; the documents table keeps the name, size, IV, locked key and key ids. On disk the report is no more readable than on the wire.`,
+                `Şifreli metin, stma_documents volume'unda /app/storage/&lt;rastgele kimlik&gt; dosyasına yazılır; documents tablosu dosya adını, boyutu, IV'yi, kilitli anahtarı ve anahtar kimliklerini tutar. Rapor diskte de ağda olduğu kadar okunmazdır.`) + extra,
+           parts: sealed, label: `${t("file", "dosya")} ${human(p.ct)}`, cls: bad ? "bad" : ""};
     }
     case "fetch": return m
-      ? {t: "The teacher's browser asks every 3 seconds", h: `GET …/messages returns the stored row as JSON. On the way out nginx wraps it in TLS again, and the teacher's browser removes TLS. What arrives is exactly what the student's browser sent.`, parts: [["json", 1]], label: "TLS records", cls: "tls"}
-      : {t: "The teacher's browser fetches the report", h: `The teacher's browser notices a new document id on its 3-second check and fetches the list, ciphertext included, over HTTPS. Nothing is decrypted until the teacher clicks Verify & download.`, parts: [["json", 1]], label: "TLS records", cls: "tls"};
+      ? {t: t("The teacher's browser asks every 3 seconds", "Öğretmenin tarayıcısı 3 saniyede bir sorar"),
+         h: t(`GET …/messages returns the stored row as JSON. On the way out nginx wraps it in TLS again, and the teacher's browser removes TLS. What arrives is exactly what the server stored.`,
+              `GET …/messages, saklanan satırı JSON olarak döndürür. Çıkışta nginx onu yeniden TLS ile sarar, öğretmenin tarayıcısı da TLS'i açar. Gelen şey, sunucuda saklananın tıpatıp aynısıdır.`),
+         parts: [["json", 1]], label: t("TLS records", "TLS kayıtları"), cls: "tls"}
+      : {t: t("The teacher's browser fetches the report", "Öğretmenin tarayıcısı raporu getirir"),
+         h: t(`The teacher's browser notices a new document id on its 3-second check and fetches the list, ciphertext included, over HTTPS. Nothing is decrypted until the teacher clicks Verify & download.`,
+              `Öğretmenin tarayıcısı 3 saniyelik denetiminde yeni bir belge kimliği fark eder ve listeyi, şifreli metinle birlikte, HTTPS üzerinden getirir. Öğretmen “Verify & download” (doğrula ve indir) düğmesine basana kadar hiçbir şeyin şifresi çözülmez.`),
+         parts: [["json", 1]], label: t("TLS records", "TLS kayıtları"), cls: "tls"};
     case "unwrap": return failing
-      ? {t: "Wrong key: the teacher loaded E v2", h: `The teacher rotated keys and loaded only the new ${key("E", 2)} file, but this ${m ? "message" : "report"} was locked for ${key("E", 1)}. RSA-OAEP refuses to open it, so nothing is decrypted and the page says “Encrypted for your encryption key v1, which is not loaded”. Loading the kept v1 file opens it.`,
-         parts: [["ct", p.ct], ["wk", 384]], label: "✕ wrong key", cls: "bad"}
-      : {t: "Unlock the DES key with the teacher's E", h: `RSA-OAEP with the teacher's private ${key("E", 1)} gives back the 8-byte DES key${m ? "; when the student rereads the message, the second copy and the student's own E are used" : ""}. OAEP checks itself, so a wrong private key fails here instead of producing a wrong DES key.${S.scn === "forged" ? " The forger's DES key opens fine: anyone can lock a key with a public E." : ""}`,
-         parts: [["ct", p.ct], ["iv", 8]], label: "DES key found"};
+      ? {t: t("Wrong key: the teacher loaded E v2", "Yanlış anahtar: öğretmen E v2'yi yükledi"),
+         h: t(`The teacher rotated keys and loaded only the new ${key("E", 2)} file, but this ${m ? "message" : "report"} was locked for ${Epriv}. RSA-OAEP refuses to open it, so nothing is decrypted and the page says ${m ? "“Encrypted for your encryption key v1, which is not loaded”" : "“This report cannot be decrypted with the loaded decryption private key”"}. Loading the kept v1 file opens it.`,
+              `Öğretmen anahtarlarını yeniledi ve yalnızca yeni ${key("E", 2)} dosyasını yükledi; oysa bu ${m ? "mesaj" : "rapor"} ${Epriv} için kilitlenmişti. RSA-OAEP açmayı reddeder, hiçbir şeyin şifresi çözülmez ve sayfa ${m ? "“Encrypted for your encryption key v1, which is not loaded” (yüklü olmayan v1 anahtarınız için şifrelenmiş)" : "“This report cannot be decrypted with the loaded decryption private key” (bu rapor, yüklenen özel anahtarla çözülemez)"} yazar. Saklanan v1 dosyası yüklenince açılır.`),
+         parts: [["ct", p.ct], ["wk", 384]], label: t("✕ wrong key", "✕ yanlış anahtar"), cls: "bad"}
+      : {t: t("Unlock the DES key with the teacher's E", "DES anahtarını öğretmenin E anahtarıyla aç"),
+         h: t(`RSA-OAEP with the teacher's private ${Epriv} gives back the 8-byte DES key${m ? "; when the student rereads the message, the second copy and the student's own E are used" : ""}. OAEP checks itself, so a wrong private key fails here instead of producing a wrong DES key.${forged ? " The forger's DES key opens fine: anyone can lock a key with a public E." : ""}`,
+              `RSA-OAEP, öğretmenin özel ${Epriv} anahtarıyla 8 baytlık DES anahtarını geri verir${m ? "; öğrenci mesajı yeniden okurken ikinci kopya ve öğrencinin kendi E anahtarı kullanılır" : ""}. OAEP kendi kendini denetler; bu yüzden yanlış bir özel anahtar, yanlış bir DES anahtarı üretmek yerine burada hata verir.${forged ? " Sahtecinin DES anahtarı sorunsuz açılır: açık bir E anahtarıyla herkes anahtar kilitleyebilir." : ""}`),
+         parts: [["ct", p.ct], ["iv", 8]], label: t("DES key found", "DES anahtarı bulundu")};
     case "decrypt": return failing
-      ? {t: "The padding is broken", h: `The flipped bit garbled the last block, so the PKCS#7 padding no longer checks out. The page shows “Damaged message: it cannot be decrypted”.`, parts: [["ct", p.ct]], label: "✕ damaged", cls: "bad"}
-      : {t: "Decrypt with DES-CBC", h: `DES runs backwards with the same key and IV, block by block. The last byte says how much padding there is (${p.pad}); every padding byte must hold that value, and then they are removed: ${fmt(p.pkg)} bytes again.`,
-         parts: [["len", 4], ["sig", 384], ["data", p.n]], label: `package ${fmt(p.pkg)} B`};
+      ? {t: t("The padding is broken", "Dolgu bozuk"),
+         h: t(`The flipped bit garbled the end of the package, so the PKCS#7 padding no longer checks out. The page shows ${m ? "“Damaged message: it cannot be decrypted”" : "“The report is damaged and cannot be decrypted”"}.`,
+              `Değişen bit paketin sonunu bozdu, bu yüzden PKCS#7 dolgusu artık tutmuyor. Sayfa ${m ? "“Damaged message: it cannot be decrypted” (bozuk mesaj: şifresi çözülemiyor)" : "“The report is damaged and cannot be decrypted” (rapor bozuk, şifresi çözülemiyor)"} yazar.`),
+         parts: [["ct", p.ct]], label: t("✕ damaged", "✕ bozuk"), cls: "bad"}
+      : {t: t("Decrypt with DES-CBC", "DES-CBC ile şifreyi çöz"),
+         h: t(`DES runs backwards with the same key and IV, block by block. The last byte says how much padding there is${bad_pad(p)}; every padding byte must hold that value, and then they are removed${forged ? "" : `: ${fmt(p.pkg)} bytes again`}.`,
+              `DES aynı anahtar ve IV ile, blok blok tersine çalışır. Son bayt ne kadar dolgu olduğunu söyler${bad_pad(p)}; bütün dolgu baytları bu değeri taşımalıdır, sonra atılırlar${forged ? "" : `: yine ${fmt(p.pkg)} bayt`}.`),
+         parts: [["len", 4], ["sig", 384], ["data", p.n]], label: forged ? t("package", "paket") : `${t("package", "paket")} ${bytes(p.pkg)}`};
     case "verify": return failing
-      ? (S.scn === "forged"
-        ? {t: "The forgery is caught", h: `Decryption worked, but the signature was not made with the student's ${key("S", 1)}. RSA-PSS rejects it and the message is hidden. Encryption hides content; only the signature proves who wrote it.`, parts: [["sig", 384], ["data", p.n]], label: "✕ signature", cls: "bad"}
-        : {t: "The signature does not match", h: `One flipped bit changed the decrypted bytes, so RSA-PSS rejects the signature. Instead of the ${what} the page shows “Hidden: the signature check failed, so this message was changed or not signed by its sender”.`, parts: [["sig", 384], ["data", p.n]], label: "✕ signature", cls: "bad"})
-      : {t: "Check the signature with the student's S", h: `The first 4 bytes say how long the signature is; the rest is the ${what}. RSA-PSS checks the signature against the student's public ${key("S", 1, 1)}, the version named by signing_key_id. It matches, so ${m ? "the text appears with ✓ Verified. It is kept only in this tab's memory" : "the browser saves the file"}.`,
-         parts: [["data", p.n]], label: m ? "✓ verified" : "✓ saved", cls: "good"};
+      ? (forged
+        ? {t: t("The forgery is caught", "Sahtecilik yakalanır"),
+           h: t(`Decryption worked, but the signature was not made with the student's ${Spriv}. RSA-PSS rejects it and the ${m ? "message is hidden" : "report is not saved"}. Encryption hides content; only the signature proves who wrote it.`,
+                `Şifre çözüldü, ama imza öğrencinin ${Spriv} anahtarıyla atılmamış. RSA-PSS imzayı reddeder ve ${m ? "mesaj gizlenir" : "rapor kaydedilmez"}. Şifreleme içeriği gizler; kimin yazdığını yalnızca imza kanıtlar.`),
+           parts: [["sig", 384], ["data", p.n]], label: t("✕ signature", "✕ imza"), cls: "bad"}
+        : {t: t("The signature does not match", "İmza tutmuyor"),
+           h: t(`One flipped bit changed the decrypted bytes, so RSA-PSS rejects the signature. ${m ? "Instead of the text the page shows “Hidden: the signature check failed, so this message was changed or not signed by its sender”." : "Nothing is saved and the page shows “Signature verification failed; the report was changed or the signer key is wrong”."}`,
+                `Değişen tek bir bit, çözülen baytları değiştirdi; bu yüzden RSA-PSS imzayı reddeder. ${m ? "Sayfa metin yerine “Hidden: the signature check failed, so this message was changed or not signed by its sender” (gizlendi: imza doğrulanamadı) yazar." : "Hiçbir şey kaydedilmez ve sayfa “Signature verification failed; the report was changed or the signer key is wrong” (imza doğrulanamadı: rapor değiştirilmiş ya da imza anahtarı yanlış) yazar."}`),
+           parts: [["sig", 384], ["data", p.n]], label: t("✕ signature", "✕ imza"), cls: "bad"})
+      : {t: t("Check the signature with the student's S", "İmzayı öğrencinin S anahtarıyla doğrula"),
+         h: t(`The first 4 bytes say how long the signature is; the rest is the ${m ? "text" : "file"}. RSA-PSS checks the signature against the student's public ${Spub}, the version named by signing_key_id. It matches, so ${m ? "the text appears with ✓ Verified. It is kept only in this tab's memory" : "the browser saves the file"}.`,
+              `İlk 4 bayt imzanın uzunluğunu söyler; imzadan sonrası ${m ? "metindir" : "dosyadır"}. RSA-PSS, imzayı öğrencinin açık ${Spub} anahtarıyla, yani signing_key_id alanının gösterdiği sürümle denetler. İmza tutar ve ${m ? "metin “✓ Verified” (doğrulandı) işaretiyle görünür. Metin yalnızca bu sekmenin belleğinde tutulur" : "tarayıcı dosyayı kaydeder"}.`),
+         parts: [["data", p.n]], label: m ? t("✓ verified", "✓ doğrulandı") : t("✓ saved", "✓ kaydedildi"), cls: "good"};
   }
 }
+function bad_pad(p) { return S.scn === "forged" ? "" : ` (${p.pad})`; }
 
 function liveLine(id) {
-  if (cryptoNote) return esc(cryptoNote);
-  if (S.mode === "file") return "Live bytes are shown for chat messages; a report follows the same code.";
+  if (cryptoState === "making") return t("Generating 3072-bit RSA keys in your browser for the live bytes …", "Canlı baytlar için tarayıcınızda 3072 bitlik RSA anahtarları üretiliyor …");
+  if (cryptoState === "blocked") return t("This browser blocked Web Crypto on this page, so the live bytes are off. Every size shown is still exact.", "Bu tarayıcı bu sayfada Web Crypto'yu engelledi, bu yüzden canlı baytlar kapalı. Gösterilen boyutların hepsi yine de kesindir.");
+  if (S.mode === "file") return t("Live bytes are shown for chat messages; a report follows the same code.", "Canlı baytlar sohbet mesajları için gösterilir; rapor da aynı koddan geçer.");
   if (!live) return "";
-  const o = outcomes[S.scn === "ok" ? "ok" : S.scn];
-  const res = r => r?.code === "ok" ? `<span class="ok">RSA-PSS verify: true</span>: “${esc(r.text.slice(0, 60))}”` : r ? `<span class="no">${{"wrong-key": "RSA-OAEP refused the key", damaged: "padding check failed", signature: "RSA-PSS verify: false"}[r.code]}</span>` : "";
+  const L = t("Live", "Canlı"), mono = s => `<b class="mono">${s}</b>`, no = s => `<span class="no">${s}</span>`;
+  const o = outcomes[S.scn];
+  const res = r => r?.code === "ok" ? `<span class="ok">RSA-PSS verify: true</span>: “${esc(r.text.slice(0, 60))}”` : r ? no({
+    "wrong-key": t("RSA-OAEP refused the key", "RSA-OAEP anahtarı reddetti"), damaged: t("padding check failed", "dolgu denetimi başarısız"), signature: "RSA-PSS verify: false"}[r.code]) : "";
+  const pad = `0x${live.pad.toString(16).padStart(2, "0")}`;
   switch (id) {
-    case "write": return `Live: UTF-8 bytes <b class="mono">${hex(live.data, 12)}</b>`;
-    case "sign": return `Live signature: <b class="mono">${hex(live.sig, 12)}</b> (384 bytes)`;
-    case "pack": return `Live package: <b class="mono">${hex(live.pkg, 12)}</b>`;
-    case "des": return `Live DES key <b class="mono">${hex(live.desKey, 8)}</b>, IV <b class="mono">${hex(live.iv, 8)}</b>, ciphertext <b class="mono">${hex(live.ct, 8)}</b>`;
-    case "wrap": return `Live: for the teacher <b class="mono">${hex(live.w1, 6)}</b>; for the student <b class="mono">${hex(live.w2, 6)}</b>; student's own copy: ${res(outcomes.own)}`;
-    case "https": case "nginx": case "check": return `Live base64 of the ciphertext: <b class="mono">${b64(live.ct).slice(0, 32)}…</b>`;
-    case "store": case "fetch": return `Live: ${fmt(live.ct.length)} bytes of ciphertext, IV <b class="mono">${hex(live.iv, 8)}</b>`;
-    case "unwrap": return o?.code === "wrong-key" ? `Live: <span class="no">RSA-OAEP threw ${esc(o.error || "an error")}</span>` : o?.desKey ? `Live: DES key <b class="mono">${hex(o.desKey, 8)}</b>${S.scn === "forged" ? " (the forger's key)" : " (the same as in the DES step)"}` : "";
-    case "decrypt": return o?.code === "damaged" ? `Live: <span class="no">padding check failed</span>` : o?.pkg ? `Live: removed ${live.pad} padding byte${live.pad > 1 ? "s" : ""} of 0x${live.pad.toString(16).padStart(2, "0")}` : "";
-    case "verify": return `Live: ${res(o)}`;
+    case "write": return `${L}: ${t("UTF-8 bytes", "UTF-8 baytları")} ${mono(hex(live.data, 12))}`;
+    case "sign": return `${L}: ${t("signature", "imza")} ${mono(hex(live.sig, 12))} (384 ${t("bytes", "bayt")})`;
+    case "pack": return `${L}: ${t("package", "paket")} ${mono(hex(live.pkg, 12))}`;
+    case "des": return `${L}: ${t("DES key", "DES anahtarı")} ${mono(hex(live.desKey, 8))}, IV ${mono(hex(live.iv, 8))}, ${t("ciphertext", "şifreli metin")} ${mono(hex(live.ct, 8))}`;
+    case "wrap": return `${L}: ${t("for the teacher", "öğretmen için")} ${mono(hex(live.w1, 6))}; ${t("for the student", "öğrenci için")} ${mono(hex(live.w2, 6))}; ${t("student's own copy", "öğrencinin kendi kopyası")}: ${res(outcomes.own)}`;
+    case "https": case "nginx": case "check": return `${L}: ${t("base64 of the ciphertext", "şifreli metnin base64 hâli")} ${mono(b64(live.ct).slice(0, 32) + "…")}`;
+    case "store": case "fetch": return S.scn === "forged" || S.scn === "tamper" ? "" : `${L}: ${t(`${fmt(live.ct.length)} bytes of ciphertext`, `${fmt(live.ct.length)} bayt şifreli metin`)}, IV ${mono(hex(live.iv, 8))}`;
+    case "unwrap": return o?.code === "wrong-key" ? `${L}: ${no(t(`RSA-OAEP threw ${esc(o.error || "an error")}`, `RSA-OAEP hata verdi: ${esc(o.error || "")}`))}`
+      : o?.desKey ? `${L}: ${t("DES key", "DES anahtarı")} ${mono(hex(o.desKey, 8))} ${S.scn === "forged" ? t("(the forger's key)", "(sahtecinin anahtarı)") : t("(the same as in the DES step)", "(DES adımındakiyle aynı)")}` : "";
+    case "decrypt": return o?.code === "damaged" ? `${L}: ${no(t("padding check failed", "dolgu denetimi başarısız"))}`
+      : o?.pkg && S.scn !== "forged" ? `${L}: ${t(`removed ${live.pad} padding byte${live.pad > 1 ? "s" : ""} of ${pad}`, `değeri ${pad} olan ${live.pad} dolgu baytı atıldı`)}` : "";
+    case "verify": return `${L}: ${res(o)}`;
   }
   return "";
 }
@@ -711,23 +870,25 @@ function renderPacket(i) {
   packet.className = `packet ${x.cls || ""}`;
 }
 function renderStep(animate, from) {
-  const p = sizes(), id = STEPS[S.step][0], x = info(id, p), end = lastStep();
-  $("#s-count").textContent = `Step ${S.step + 1} of ${end + 1}${S.step === end && failCode() ? ", stopped here" : ""}`;
+  const p = sizes(), id = STEPS[S.step][0], x = info(id, p), end = lastStep(), stopped = S.step === end && failCode();
+  $("#s-count").textContent = t(`Step ${S.step + 1} of ${end + 1}${stopped ? ", stopped here" : ""}`, `Adım ${S.step + 1} / ${end + 1}${stopped ? ", burada durdu" : ""}`);
   $("#s-title").innerHTML = x.t;
   $("#s-text").innerHTML = x.h;
   $("#s-live").innerHTML = liveLine(id);
   $$(".node,.ctr").forEach(n => n.classList.remove("on"));
-  const here = where(id);
-  $(NODE[here]).classList.add("on");
-  $("#n-db").classList.toggle("hit", S.scn === "tamper" && S.mode === "message" && S.step >= 8);
-  $("#n-vol").classList.toggle("hit", S.scn === "tamper" && S.mode === "file" && S.step >= 8);
-  $("#n-db").classList.toggle("swap", S.scn === "forged" && S.mode === "message" && S.step >= 8);
-  $("#n-vol").classList.toggle("swap", S.scn === "forged" && S.mode === "file" && S.step >= 8);
+  $(NODE[where(id)]).classList.add("on");
+  const mark = S.step < 8 ? "" : S.scn === "tamper" ? t("bit flipped", "bit değişti") : S.scn === "forged" ? t("swapped", "değiştirildi") : "";
+  for (const [sel, mode] of [["#n-db", "message"], ["#n-vol", "file"]]) {
+    const on = !!mark && S.mode === mode;
+    $(sel).classList.toggle("hit", on);
+    if (on) $(sel).dataset.mark = mark;
+  }
   $("#eye1").classList.toggle("on", id === "https");
   $("#eye2").classList.toggle("on", id === "fetch");
   $("#t-loaded").innerHTML = S.scn === "wrong" ? "E<sub>v2</sub>" : "E<sub>v1</sub>";
   $$("#chips button").forEach((b, i) => {
-    b.toggleAttribute("aria-current", i === S.step); if (i === S.step) b.setAttribute("aria-current", "step");
+    b.textContent = t(STEPS[i][1], STEPS[i][2]);
+    if (i === S.step) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
     b.classList.toggle("off", i > end); b.disabled = i > end;
     b.classList.toggle("fail", i === end && !!failCode());
   });
@@ -745,8 +906,9 @@ function go(i, animate) {
   if (narrow.matches) $(NODE[where(STEPS[i][0])]).scrollIntoView({block: "nearest", behavior: still ? "auto" : "smooth"});
 }
 let timer = null;
+const playLabel = () => { $("#b-play").textContent = S.playing ? t("Pause", "Duraklat") : t("Play", "Oynat"); };
 function play(on) {
-  S.playing = on; $("#b-play").setAttribute("aria-pressed", on); $("#b-play").textContent = on ? "Pause" : "Play";
+  S.playing = on; $("#b-play").setAttribute("aria-pressed", on); playLabel();
   clearTimeout(timer);
   if (!on) return;
   const tick = () => {
@@ -756,83 +918,90 @@ function play(on) {
   if (S.step >= lastStep()) go(0, false);
   timer = setTimeout(tick, 900);
 }
-$("#chips").innerHTML = STEPS.map(([, s], i) => `<button type="button" data-i="${i}">${s}</button>`).join("");
+$("#chips").innerHTML = STEPS.map((s, i) => `<button type="button" data-i="${i}">${s[1]}</button>`).join("");
 $("#chips").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { play(false); go(+b.dataset.i, +b.dataset.i === S.step + 1); } });
 $("#b-next").addEventListener("click", () => { play(false); go(S.step + 1, true); });
 $("#b-back").addEventListener("click", () => { play(false); go(S.step - 1, false); });
 $("#b-restart").addEventListener("click", () => { play(false); go(0, false); });
 $("#b-play").addEventListener("click", () => play(!S.playing));
 addEventListener("keydown", e => {
-  if (e.target.closest("input,textarea,select")) return;
+  if (e.target.closest?.("input,textarea,select")) return;
   if (e.key === "ArrowRight") { play(false); go(S.step + 1, true); }
   if (e.key === "ArrowLeft") { play(false); go(S.step - 1, false); }
 });
 $("#scn").addEventListener("change", e => { S.scn = e.target.value; play(false); go(Math.min(S.step, lastStep()), false); measure(); drawDone(); });
 function setMode(mode) {
-  S.mode = mode;
+  S.mode = mode; selected = null;
   $("#m-message").setAttribute("aria-pressed", mode === "message");
   $("#m-file").setAttribute("aria-pressed", mode === "file");
   $("#in-message").hidden = mode !== "message"; $("#in-file").hidden = mode !== "file";
-  $("#bytes-title").textContent = mode === "message" ? "A message grows into a sealed package" : "A report grows by a fixed few hundred bytes";
   measure(); go(Math.min(S.step, lastStep()), false); renderBars();
 }
 $("#m-message").addEventListener("click", () => setMode("message"));
 $("#m-file").addEventListener("click", () => setMode("file"));
 
 /* ---------- stacked bars ---------- */
-const NAMES = {data: S => S.mode === "message" ? "text" : "file", len: () => "length", sig: () => "signature (S)", pad: () => "padding",
-  ct: () => "DES ciphertext", iv: () => "IV", wk: () => "key for teacher's E", wk2: () => "key for student's E", json: () => "names and ids"};
-const LONG = {wk: "DES key locked with RSA-OAEP for the teacher's E", wk2: "DES key locked with RSA-OAEP for the student's own E", json: "JSON field names and the three key ids", sig: "RSA-PSS signature made with S"};
-const long = kind => LONG[kind] || NAMES[kind](S);
+const NAMES = {data: () => S.mode === "message" ? t("text", "metin") : t("file", "dosya"), len: () => t("length", "uzunluk"), sig: () => t("signature (S)", "imza (S)"), pad: () => t("padding", "dolgu"),
+  ct: () => t("DES ciphertext", "DES şifreli metni"), iv: () => "IV", wk: () => t("key for teacher's E", "öğretmenin E'si için"), wk2: () => t("key for student's E", "öğrencinin E'si için"), json: () => t("names and ids", "adlar, kimlikler")};
+const LONG = {wk: () => t("DES key locked with RSA-OAEP for the teacher's E", "Öğretmenin E anahtarı için RSA-OAEP ile kilitlenmiş DES anahtarı"),
+  wk2: () => t("DES key locked with RSA-OAEP for the student's own E", "Öğrencinin kendi E anahtarı için RSA-OAEP ile kilitlenmiş DES anahtarı"),
+  json: () => t("JSON field names and key ids", "JSON alan adları ve anahtar kimlikleri"), sig: () => t("RSA-PSS signature made with S", "S ile atılmış RSA-PSS imzası")};
+const long = kind => (LONG[kind] || NAMES[kind])();
 let selected = null;
 function rows(p) {
   const m = p.two, inner = [["len", 4], ["sig", 384], ["data", p.n]];
   return [
-    {n: m ? "Typed text" : "The report", s: m ? "UTF-8 bytes" : "as chosen", parts: [["data", p.n]]},
-    {n: "Signed package", s: "still readable", parts: inner},
-    {n: "After DES-CBC", s: "one ciphertext", parts: [...inner, ["pad", p.pad]], hatch: true},
-    {n: m ? "Stored row" : "Stored", s: m ? "chat_messages" : "file + documents row", parts: [["ct", p.ct], ["iv", 8], ["wk", 384], ...(m ? [["wk2", 384]] : [])]},
-    {n: "Sent as JSON", s: "base64 inside HTTPS", parts: [["ct", p.b64ct], ["iv", 12], ["wk", 512], ...(m ? [["wk2", 512]] : []), ["json", p.json - p.b64ct - 12 - 512 * (m ? 2 : 1)]], b64: true},
+    {n: m ? t("Typed text", "Yazılan metin") : t("The report", "Rapor"), s: m ? t("UTF-8 bytes", "UTF-8 baytları") : t("as chosen", "seçildiği gibi"), parts: [["data", p.n]]},
+    {n: t("Signed package", "İmzalı paket"), s: t("still readable", "hâlâ okunabilir"), parts: inner},
+    {n: t("After DES-CBC", "DES-CBC sonrası"), s: t("one ciphertext", "tek bir şifreli metin"), parts: [...inner, ["pad", p.pad]], hatch: true},
+    {n: m ? t("Stored row", "Saklanan satır") : t("Stored", "Saklanan"), s: m ? "chat_messages" : t("file + documents row", "dosya + documents satırı"), parts: [["ct", p.ct], ["iv", 8], ["wk", 384], ...(m ? [["wk2", 384]] : [])]},
+    {n: t("Sent as JSON", "JSON olarak gönderilen"), s: t("base64 inside HTTPS", "HTTPS içinde base64"), parts: [["ct", p.b64ct], ["iv", 12], ["wk", 512], ...(m ? [["wk2", 512]] : []), ["json", p.json - p.b64ct - 12 - 512 * (m ? 2 : 1)]], b64: true},
   ];
 }
 function bytesOf(kind, r) {
-  if (!live || S.mode !== "message") return null;
-  const t = {data: live.data, len: live.pkg.slice(0, 4), sig: live.sig, pad: new Uint8Array(live.pad).fill(live.pad), ct: live.ct, iv: live.iv, wk: live.w1, wk2: live.w2}[kind];
-  return t && r.b64 ? null : t;
+  if (!live || S.mode !== "message" || live.text !== S.text) return null;
+  const b = {data: live.data, len: live.pkg.slice(0, 4), sig: live.sig, pad: new Uint8Array(live.pad).fill(live.pad), ct: live.ct, iv: live.iv, wk: live.w1, wk2: live.w2}[kind];
+  return b && r.b64 ? null : b;
 }
 function renderBars() {
-  const p = sizes(), R = rows(p), max = Math.max(...R.map(r => r.parts.reduce((a, q) => a + q[1], 0)));
+  const p = sizes(), R = rows(p), m = p.two, max = Math.max(...R.map(r => r.parts.reduce((a, q) => a + q[1], 0)));
   $("#bars").innerHTML = R.map((r, ri) => {
     const total = r.parts.reduce((a, q) => a + q[1], 0);
-    const segs = r.parts.map(([c, b], si) => `<button type="button" class="c-${c}${r.hatch ? " hatch" : ""}" data-r="${ri}" data-s="${si}" style="width:${b / max * 100}%" aria-label="${esc(long(c))}: ${fmt(b)} bytes">${esc(NAMES[c](S))} ${human(b)}</button>`).join("");
+    const segs = r.parts.map(([c, b], si) => `<button type="button" class="c-${c}${r.hatch ? " hatch" : ""}" data-r="${ri}" data-s="${si}" style="width:${b / max * 100}%" aria-label="${esc(long(c))}: ${fmt(b)} ${t("bytes", "bayt")}">${esc(NAMES[c]())} ${human(b)}</button>`).join("");
     return `<div class="brow"><p class="bname">${r.n}<span>${r.s}</span></p><div class="bar">${segs}</div><p class="btotal">${human(total)}</p><p class="small" id="small-${ri}"></p></div>`;
   }).join("");
-  fitLabels();
-  const m = p.two;
+  $("#bytes-title").textContent = m ? t("A message grows into a sealed package", "Bir mesaj, mühürlü bir pakete dönüşür") : t("A report grows by a fixed few hundred bytes", "Bir rapor yalnızca birkaç yüz bayt büyür");
   $("#bytes-lede").innerHTML = m
-    ? `${fmt(p.n)} bytes of text become ${fmt(p.stored)} bytes in the database. RSA accounts for 1,152 of them however short the message is: the signature and the DES key locked twice. The length field adds 4 bytes, the padding ${p.pad}, the IV 8.`
-    : `A ${human(p.n)} report becomes ${human(p.ct)} on disk plus ${fmt(8 + 384)} bytes in its database row: 4 + 384 + ${p.pad} bytes of length, signature and padding inside the ciphertext, and an IV and one 384-byte locked key outside it.`;
+    ? t(`${fmt(p.n)} bytes of text become ${fmt(p.stored)} bytes in the database. RSA accounts for 1,152 of them however short the message is: the signature and the DES key locked twice. The length field adds 4 bytes, the padding ${p.pad}, the IV 8.`,
+        `${fmt(p.n)} baytlık metin, veritabanında ${fmt(p.stored)} bayt olur. Mesaj ne kadar kısa olursa olsun bunun 1.152 baytı RSA'dan gelir: imza ve iki kez kilitlenen DES anahtarı. Uzunluk alanı 4, dolgu ${p.pad}, IV ise 8 bayt ekler.`)
+    : t(`A ${human(p.n)} report becomes ${human(p.ct)} on disk plus ${fmt(8 + 384)} bytes in its database row: 4 + 384 + ${p.pad} bytes of length, signature and padding inside the ciphertext, and an IV and one 384-byte locked key outside it.`,
+        `${human(p.n)} boyutundaki rapor diskte ${human(p.ct)}, veritabanı satırında ise ${fmt(8 + 384)} bayt daha tutar: şifreli metnin içinde 4 + 384 + ${p.pad} bayt uzunluk, imza ve dolgu; dışında ise IV ve 384 baytlık tek bir kilitli anahtar.`);
   $("#fsize-out").textContent = `${S.name}, ${human(S.size)}`;
+  fitLabels(); showDetail();
 }
 function fitLabels() {
-  const R = rows(sizes());
   $$("#bars .brow").forEach((row, ri) => {
     const small = [];
     row.querySelectorAll(".bar button").forEach(b => {
       b.classList.remove("nl");
       if (b.scrollWidth > b.clientWidth + 1) { b.classList.add("nl"); small.push(b.textContent); }
-      b.classList.toggle("sel", selected && +b.dataset.r === selected[0] && +b.dataset.s === selected[1]);
+      b.classList.toggle("sel", !!selected && +b.dataset.r === selected[0] && +b.dataset.s === selected[1]);
     });
-    $(`#small-${ri}`).textContent = small.length ? `Too narrow to label: ${small.join(", ")}` : "";
+    $(`#small-${ri}`).textContent = small.length ? `${t("Too narrow to label", "Etiket sığmayanlar")}: ${small.join(", ")}` : "";
   });
+}
+function showDetail() {
+  if (!selected) { $("#detail").textContent = t("Select a part of a bar to see its bytes.", "Baytlarını görmek için çubuğun bir parçasını seçin."); return; }
+  const r = rows(sizes())[selected[0]], [kind, n] = r.parts[selected[1]], bytes = bytesOf(kind, r);
+  $("#detail").innerHTML = `<b>${esc(long(kind))}</b>, ${fmt(n)} ${t("bytes", "bayt")}${r.hatch ? t(", encrypted by DES in this bar", ", bu çubukta DES ile şifreli") : ""}${
+    bytes ? `; ${r.hatch ? t("live, before encryption", "canlı, şifrelenmeden önce") : t("live", "canlı")}: <span class="mono">${hex(bytes, 24)}</span>`
+    : r.b64 ? t("; base64 text inside the JSON body", "; JSON gövdesinin içinde base64 metni")
+    : S.mode === "file" ? t("; sizes are exact, the file itself is not read", "; boyutlar kesindir, dosyanın kendisi okunmaz") : ""}`;
 }
 $("#bars").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  const r = rows(sizes())[+b.dataset.r], [kind, n] = r.parts[+b.dataset.s];
   selected = [+b.dataset.r, +b.dataset.s];
-  const bytes = bytesOf(kind, r);
-  $("#detail").innerHTML = `<b>${esc(long(kind))}</b>, ${fmt(n)} bytes${r.hatch && kind !== "pad" ? ", encrypted by DES in this bar" : ""}${bytes ? `; live: <span class="mono">${hex(bytes, 24)}</span>` : r.b64 ? "; base64 text inside the JSON body" : S.mode === "file" ? "; sizes are exact, the file itself is not read" : ""}`;
-  fitLabels();
+  showDetail(); fitLabels();
 });
 let typing;
 $("#msg").addEventListener("input", e => {
@@ -852,19 +1021,26 @@ const KS = {v: {student: 1, teacher: 2}, msgs: [{n: 1, e: 1, es: 1, s: 1}, {n: 2
 function renderKeys(fresh = {}) {
   for (const who of ["student", "teacher"]) {
     const v = KS.v[who];
-    $(`#ring-${who}`).innerHTML = `<span class="k s${fresh[who] ? " pop" : ""}">S<sub>v${v}</sub></span><span class="k e${fresh[who] ? " pop" : ""}">E<sub>v${v}</sub></span><span style="color:var(--muted);font-size:14px">private, in memory</span>`;
-    $(`#old-${who}`).innerHTML = v > 1 ? `Kept as files: ${Array.from({length: v - 1}, (_, i) => key("E", i + 1)).join(" ")} to open older items; old S files are no longer needed.` : "No older keys yet.";
+    $(`#ring-${who}`).innerHTML = `<span class="k s${fresh[who] ? " pop" : ""}">S<sub>v${v}</sub></span><span class="k e${fresh[who] ? " pop" : ""}">E<sub>v${v}</sub></span><span style="color:var(--muted);font-size:14px">${t("private, in memory", "özel, bellekte")}</span>`;
+    const kept = Array.from({length: v - 1}, (_, i) => key("E", i + 1)).join(" ");
+    $(`#old-${who}`).innerHTML = v > 1
+      ? t(`Kept as files: ${kept} to open older items; old S files are no longer needed.`, `Dosya olarak saklanan: eski öğeleri açmak için ${kept}; eski S dosyalarına artık gerek yok.`)
+      : t("No older keys yet.", "Henüz eski anahtar yok.");
   }
   const rowsK = [];
   for (const who of ["student", "teacher"]) for (const l of ["S", "E"]) for (let v = 1; v <= KS.v[who]; v++) {
     const cur = v === KS.v[who];
-    rowsK.push(`<tr${fresh[who] && cur ? ' class="new"' : ""}><td>${who === "student" ? "Student" : "Teacher"}</td><td>${key(l, v, 1)}</td><td>${cur ? "current" : l === "S" ? "kept: checks older signatures" : "kept: names the key old items need"}</td></tr>`);
+    rowsK.push(`<tr${fresh[who] && cur ? ' class="new"' : ""}><td>${who === "student" ? t("Student", "Öğrenci") : t("Teacher", "Öğretmen")}</td><td>${key(l, v, 1)}</td><td>${cur ? t("current", "güncel")
+      : l === "S" ? t("kept: checks older signatures", "saklanıyor: eski imzaları doğrular") : t("kept: names the key old items need", "saklanıyor: eski öğelerin hangi anahtarı istediğini gösterir")}</td></tr>`);
   }
   $("#ktable").innerHTML = rowsK.join("");
-  $("#k-loaded").innerHTML = Array.from({length: KS.v.teacher}, (_, i) => `<option value="${i + 1}"${i + 1 === KS.loaded ? " selected" : ""}>the E v${i + 1} file</option>`).join("");
+  $("#k-loaded").innerHTML = Array.from({length: KS.v.teacher}, (_, i) => `<option value="${i + 1}"${i + 1 === KS.loaded ? " selected" : ""}>${t(`the E v${i + 1} file`, `E v${i + 1} dosyası`)}</option>`).join("");
   $("#msgs").innerHTML = KS.msgs.map((m, i) => {
-    const ok = m.e === KS.loaded;
-    return `<li${fresh.msg && i === KS.msgs.length - 1 ? ' class="new"' : ""}><span>Message ${m.n}: DES key locked for the teacher's ${key("E", m.e, 1)} and the student's ${key("E", m.es, 1)}, signed with ${key("S", m.s)} and checked with ${key("S", m.s, 1)}</span><span class="st ${ok ? "ok" : "no"}">${ok ? "✓ opens for the teacher" : `✕ teacher needs the E v${m.e} file`}</span></li>`;
+    const ok = m.e === KS.loaded, te = key("E", m.e, 1), se = key("E", m.es, 1), s = key("S", m.s), sp = key("S", m.s, 1);
+    return `<li${fresh.msg && i === KS.msgs.length - 1 ? ' class="new"' : ""}><span>${t(
+      `Message ${m.n}: DES key locked for the teacher's ${te} and the student's ${se}, signed with ${s} and checked with ${sp}`,
+      `Mesaj ${m.n}: DES anahtarı öğretmenin ${te} ve öğrencinin ${se} anahtarları için kilitli; ${s} ile imzalandı, ${sp} ile doğrulanır`)}</span><span class="st ${ok ? "ok" : "no"}">${
+      ok ? t("✓ opens for the teacher", "✓ öğretmen açabilir") : t(`✕ teacher needs the E v${m.e} file`, `✕ öğretmene E v${m.e} dosyası gerekli`)}</span></li>`;
   }).join("");
 }
 $("#k-send").addEventListener("click", () => { KS.msgs.push({n: KS.msgs.length + 1, e: KS.v.teacher, es: KS.v.student, s: KS.v.student}); renderKeys({msg: true}); });
@@ -874,18 +1050,21 @@ $("#k-loaded").addEventListener("change", e => { KS.loaded = +e.target.value; re
 
 /* ---------- docker ---------- */
 const DK = {nginx: "#dk-nginx", app: "#dk-app", db: "#dk-db", relay: "#dk-relay-c", lan: "#dk-lan", p8000: "#dk-p8000", p5433: "#dk-p5433", host: "#dk-host"};
-const STATE_TEXT = {stopped: "stopped", starting: "starting", healthy: "healthy", running: "running"};
-function setState(name, st) { const el = $(DK[name]); el.dataset.state = st; el.querySelector(".state").textContent = STATE_TEXT[st]; }
-["nginx", "app", "db", "relay"].forEach(n => setState(n, $(DK[n]).dataset.state));
-const dk = $("#dk"), log = html => { $("#dk-log").innerHTML = html; };
+const stateText = st => ({stopped: t("stopped", "durdu"), starting: t("starting", "başlıyor"), healthy: t("healthy", "sağlıklı"), running: t("running", "çalışıyor")})[st];
+function setState(name, st) { const el = $(DK[name]); el.dataset.state = st; el.querySelector(".state").textContent = stateText(st); }
+const dk = $("#dk");
+let logged = ["All three containers are up. Press a button to watch them start or pass a request.", "Üç konteyner de çalışıyor. Başlamalarını ya da bir isteği iletmelerini izlemek için bir düğmeye basın."];
+const showLog = () => { $("#dk-log").innerHTML = t(...logged); };
+function log(en, tr) { logged = [en, tr]; showLog(); }
+function renderDocker() { ["nginx", "app", "db", "relay"].forEach(n => setState(n, $(DK[n]).dataset.state)); showLog(); drawLinks(); }
 function centerIn(el, box) { const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(); return {x: a.left - b.left + a.width / 2, y: a.top - b.top + a.height / 2}; }
 function drawLinks() {
   const svg = $("#dk-links"), b = dk.getBoundingClientRect(); svg.setAttribute("viewBox", `0 0 ${b.width} ${b.height}`);
   const pairs = [["lan", "p8000", "HTTPS"], ["p8000", "nginx", ""], ["nginx", "app", "HTTP :8000"], ["app", "db", "SQL :5432"]];
   if (!$("#dk-relay-c").hidden) pairs.push(["p5433", "relay", ""], ["relay", "db", ""]);
-  svg.innerHTML = pairs.map(([a, c, t]) => {
+  svg.innerHTML = pairs.map(([a, c, label]) => {
     const p = centerIn($(DK[a]), dk), q = centerIn($(DK[c]), dk);
-    return `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/>${t ? `<text x="${(p.x + q.x) / 2 + 6}" y="${(p.y + q.y) / 2 - 6}">${t}</text>` : ""}`;
+    return `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/>${label ? `<text x="${(p.x + q.x) / 2 + 6}" y="${(p.y + q.y) / 2 - 6}">${label}</text>` : ""}`;
   }).join("");
 }
 async function travel(names, label, cls = "") {
@@ -902,55 +1081,92 @@ function lock(on) { busy = on; ["#dk-up", "#dk-req", "#dk-block"].forEach(s => $
 $("#dk-up").addEventListener("click", async () => {
   if (busy) return; lock(true);
   ["nginx", "app", "db"].forEach(n => setState(n, "stopped"));
-  log("<b>docker compose up --build -d</b>: builds the app and nginx images, creates the network and the volumes …"); await wait(1200);
-  setState("db", "starting"); log("<b>db</b> starts. Docker runs pg_isready every 5 seconds until PostgreSQL accepts connections."); await wait(1800);
-  setState("db", "healthy"); setState("app", "starting"); log("db is healthy, so <b>app</b> starts: Uvicorn loads STMA, which creates or upgrades the tables. Docker requests GET / every 10 seconds."); await wait(2000);
-  setState("app", "healthy"); setState("nginx", "starting"); log("app is healthy, so <b>nginx</b> starts, reads the certificate from deploy/certs and opens ports 443 and 80."); await wait(1100);
-  setState("nginx", "running"); log("Ready: browsers on the LAN open <b>https://192.168.1.20:8000/</b>.");
+  log("<b>docker compose up --build -d</b>: builds the app and nginx images, creates the network and the volumes …",
+      "<b>docker compose up --build -d</b>: app ve nginx imajlarını derler, ağı ve volume'ları oluşturur …"); await wait(1200);
+  setState("db", "starting");
+  log("<b>db</b> starts. Docker runs pg_isready every 5 seconds until PostgreSQL accepts connections.",
+      "<b>db</b> başlar. Docker, PostgreSQL bağlantı kabul edene kadar 5 saniyede bir pg_isready çalıştırır."); await wait(1800);
+  setState("db", "healthy"); setState("app", "starting");
+  log("db is healthy, so <b>app</b> starts: Uvicorn loads STMA, which creates or upgrades the tables. Docker requests GET / every 10 seconds.",
+      "db sağlıklı olduğu için <b>app</b> başlar: Uvicorn STMA'yı yükler, STMA da tabloları oluşturur ya da günceller. Docker 10 saniyede bir GET / isteği atar."); await wait(2000);
+  setState("app", "healthy"); setState("nginx", "starting");
+  log("app is healthy, so <b>nginx</b> starts, reads the certificate from deploy/certs and opens ports 443 and 80.",
+      "app sağlıklı olduğu için <b>nginx</b> başlar, sertifikayı deploy/certs klasöründen okur ve 443 ile 80 portlarını açar."); await wait(1100);
+  setState("nginx", "running");
+  log("Ready: browsers on the LAN open <b>https://192.168.1.20:8000/</b>.", "Hazır: yerel ağdaki tarayıcılar <b>https://192.168.1.20:8000/</b> adresini açar.");
   lock(false);
 });
 $("#dk-req").addEventListener("click", async () => {
   if (busy) return; lock(true);
-  if ($("#dk-nginx").dataset.state === "stopped") { log("Nothing is listening yet: run docker compose up first."); lock(false); return; }
-  log("The browser connects to <b>192.168.1.20:8000</b>; Docker forwards the port to nginx's 443 and TLS starts.");
+  log("The browser connects to <b>192.168.1.20:8000</b>; Docker forwards the port to nginx's 443 and TLS starts.",
+      "Tarayıcı <b>192.168.1.20:8000</b> adresine bağlanır; Docker bu portu nginx'in 443 portuna yönlendirir ve TLS başlar.");
   (await travel(["lan", "p8000", "nginx"], "TLS")).remove();
-  log("nginx decrypts TLS and asks Docker's DNS where <b>app</b> is, then sends plain HTTP to app:8000.");
+  log("nginx decrypts TLS and asks Docker's DNS where <b>app</b> is, then sends plain HTTP to app:8000.",
+      "nginx TLS'i çözer, Docker'ın DNS'ine <b>app</b> nerede diye sorar ve app:8000 adresine düz HTTP gönderir.");
   (await travel(["nginx", "app"], "HTTP")).remove();
-  log("The app checks the token and queries <b>db:5432</b>, also found by name on the backend network.");
+  log("The app checks the token and queries <b>db:5432</b>, also found by name on the backend network.",
+      "Uygulama belirteci denetler ve <b>db:5432</b> adresine sorgu yollar; onu da backend ağında adıyla bulur.");
   (await travel(["app", "db", "app"], "SQL")).remove();
-  log("The answer goes back the same way and is encrypted with TLS again before it leaves the server.");
+  log("The answer goes back the same way and is encrypted with TLS again before it leaves the server.",
+      "Yanıt aynı yoldan döner ve sunucudan çıkmadan önce yeniden TLS ile şifrelenir.");
   (await travel(["app", "nginx", "p8000", "lan"], "TLS")).remove();
-  log("Done: one open port, and every hop after it stays inside the Docker network.");
+  log("Done: only nginx faces the network, and every hop after it stays inside Docker.",
+      "Bitti: ağa yalnızca nginx açık ve ondan sonraki her adım Docker'ın içinde kalıyor.");
   lock(false);
 });
 $("#dk-block").addEventListener("click", async () => {
   if (busy) return; lock(true);
-  log("A computer on the LAN tries <b>192.168.1.20:5432</b> directly …");
+  log("A computer on the LAN tries <b>192.168.1.20:5432</b> directly …", "Yerel ağdaki bir bilgisayar doğrudan <b>192.168.1.20:5432</b> adresini dener …");
   const host = $("#dk-host").getBoundingClientRect(), box = dk.getBoundingClientRect(), dbc = centerIn($("#dk-db"), dk);
   const edge = {x: host.left - box.left + 6, y: dbc.y};
   const dot = await travel(["lan", edge], "5432?", "block");
-  dot.textContent = "✕ refused";
-  log("Refused: compose publishes no port for db or app, so nothing on the server's network card answers 5432. Only nginx's 8000 and 8001 are open.");
+  dot.textContent = t("✕ refused", "✕ reddedildi");
+  log("Refused: compose publishes no port for db or app, so nothing on the server's network card answers 5432. Only nginx's 8000 and 8001 are open.",
+      "Reddedildi: compose, db ve app için port yayımlamaz; bu yüzden sunucunun ağ kartında 5432'ye yanıt veren bir şey yoktur. Yalnızca nginx'in 8000 ve 8001 portları açıktır.");
   await wait(1800); dot.remove(); lock(false);
 });
 $("#dk-relay").addEventListener("change", e => {
   const on = e.target.checked;
   $("#dk-relay-c").hidden = !on; $("#dk-p5433").hidden = !on; $("#dk-ctrs").classList.toggle("relay", on);
   drawLinks();
-  log(on ? "expose.sh starts a temporary socat container on the backend network. HeidiSQL on the server connects to <b>127.0.0.1:5433</b>; the relay passes the bytes to db:5432. Other computers still cannot reach it." : "Relay stopped: PostgreSQL is closed again.");
+  if (on) log("expose.sh starts a temporary socat container on the backend network. HeidiSQL on the server connects to <b>127.0.0.1:5433</b>; the relay passes the bytes to db:5432. Other computers still cannot reach it.",
+      "expose.sh, backend ağında geçici bir socat konteyneri başlatır. Sunucudaki HeidiSQL <b>127.0.0.1:5433</b> adresine bağlanır; aktarıcı baytları db:5432 adresine geçirir. Diğer bilgisayarlar yine erişemez.");
+  else log("Relay stopped: PostgreSQL is closed again.", "Aktarıcı durdu: PostgreSQL yeniden kapalı.");
 });
 
+/* ---------- language ---------- */
+const EN = {}, EN_ARIA = {};
+$$("[data-t]").forEach(el => { EN[el.dataset.t] ??= el.innerHTML; });
+$$("[data-ta]").forEach(el => { EN_ARIA[el.dataset.ta] ??= el.getAttribute("aria-label"); });
+function setLang(lang) {
+  LANG = lang;
+  document.documentElement.lang = lang;
+  document.title = t("STMA encryption walkthrough", "STMA şifreleme turu");
+  $$("[data-t]").forEach(el => { el.innerHTML = t(EN, TR)[el.dataset.t]; });
+  $$("[data-ta]").forEach(el => el.setAttribute("aria-label", t(EN_ARIA, TR)[el.dataset.ta]));
+  $$("#lang button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+  playLabel(); renderBars(); renderKeys(); renderDocker();
+  measure(); renderStep(false);
+}
+function chooseLang(lang) {
+  try { localStorage.setItem("stma-lang", lang); } catch {}
+  try { history.replaceState(null, "", `#${lang}`); } catch {}
+  setLang(lang);
+}
+function firstLang() {
+  const hash = location.hash.slice(1); if (hash === "tr" || hash === "en") return hash;
+  try { const kept = localStorage.getItem("stma-lang"); if (kept === "tr" || kept === "en") return kept; } catch {}
+  return (navigator.language || "").toLowerCase().startsWith("tr") ? "tr" : "en";
+}
+$("#lang").addEventListener("click", e => { const b = e.target.closest("button"); if (b) chooseLang(b.dataset.lang); });
+addEventListener("hashchange", () => { const h = location.hash.slice(1); if ((h === "tr" || h === "en") && h !== LANG) setLang(h); });
+
 /* ---------- start ---------- */
-renderBars();
-renderKeys();
+setLang(firstLang());
 const fit = new ResizeObserver(() => { measure(); drawDone(); packet.style.transform = spot(route()[routeIndex(STEPS[S.step][0])]); fitLabels(); drawLinks(); });
 fit.observe(stage); fit.observe($("#bars")); fit.observe(dk);
-measure(); renderStep(false);
 document.fonts?.ready.then(() => { measure(); renderStep(false); fitLabels(); drawLinks(); });
-makeKeys().catch(() => {
-  cryptoNote = "This browser blocked Web Crypto on this page, so the live bytes are off. Every size shown is still exact.";
-  renderStep(false);
-});
+makeKeys().catch(() => { cryptoState = "blocked"; renderStep(false); });
 }
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
