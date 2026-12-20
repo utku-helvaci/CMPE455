@@ -2,7 +2,7 @@
 
 Summer Training Management Application: a Python API for student–evaluator chat and report exchange. Chat messages and reports are signed and DES-encrypted in the browser; the server stores only ciphertext, and clients keep their private RSA keys.
 
-An animated walkthrough of the encryption and the Docker setup is at <https://utku-helvaci.github.io/CMPE455/> ([Türkçe](https://utku-helvaci.github.io/CMPE455/#tr)). Its source is `docs/encryption-walkthrough.html`; every change to that file on `main` republishes the page, and nothing else from the repository is published.
+An animated walkthrough of the encryption, the Docker setup, the database tables and what each role may do is at <https://utku-helvaci.github.io/CMPE455/> ([Türkçe](https://utku-helvaci.github.io/CMPE455/#tr)). Its source is `docs/encryption-walkthrough.html`; every change to that file on `main` republishes the page, and nothing else from the repository is published.
 
 ## Current implementation
 

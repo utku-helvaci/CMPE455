@@ -230,6 +230,66 @@ input[type=range]{width:100%;accent-color:var(--mag);min-height:44px}
   .ctrs,.ctrs.relay{grid-template-columns:minmax(0,1fr)}
   .dkfacts{grid-template-columns:minmax(0,1fr)}
 }
+/* database */
+.dbg{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"ls us rel" "pk cm doc" "key key vol";gap:46px 78px;margin-top:24px}
+.tb{position:relative;z-index:2;align-self:start;background:var(--card);border-radius:12px;padding:10px 12px 12px;box-shadow:0 0 0 1.5px var(--e);font-size:14px;transition:box-shadow .3s}
+.tb.vol{box-shadow:0 0 0 1.5px var(--brown);border-style:dashed}
+.tb h3{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:16px}
+.tb h3 code{font-size:16px;font-weight:600;color:var(--e)}
+.tb.vol h3 code{color:var(--brown)}
+.tb .one{font-size:13px;color:var(--muted);margin:2px 0 6px}
+.cnt{font-size:13px;font-weight:700;color:var(--muted);white-space:nowrap}
+.cnt.pop{color:var(--mag)}
+.cols{list-style:none;margin:0;padding:0;display:grid;gap:1px}
+.cols li{display:flex;justify-content:space-between;gap:8px;padding:1px 6px;border-radius:5px;font-family:"Overpass Mono",ui-monospace,monospace;font-size:12.5px;line-height:1.5}
+.cols li span{font-family:Overpass,system-ui,sans-serif;font-size:11.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+.cols li.w{background:color-mix(in srgb,var(--mag) 16%,transparent)}
+.cols li.lock code::after{content:" ●";color:var(--mag)}
+.tb.on{box-shadow:0 0 0 3px var(--mag)}
+.sample{display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);font-family:"Overpass Mono",ui-monospace,monospace;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.stolen .sample{display:block}
+.sample .r{color:var(--ink)}
+.sample .x{color:var(--mag);font-weight:600}
+.dbkey{align-self:end;font-size:13px;color:var(--muted);max-width:60ch}
+.dbkey b{color:var(--ink)}
+.dblinks path{fill:none;stroke:var(--e);stroke-width:1.6;opacity:.5;transition:opacity .3s,stroke .3s,stroke-width .3s}
+.dblinks path.vol{stroke:var(--brown);stroke-dasharray:5 4}
+.dblinks path.on{stroke:var(--mag);stroke-width:3.2;opacity:1}
+.dblinks text{fill:var(--muted);font:600 11px Overpass,system-ui,sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.dblinks text.on{fill:var(--mag)}
+@media (max-width:1000px){
+  .dbg{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"us ls" "rel pk" "cm doc" "key vol";gap:22px}
+  .dblinks{display:none}
+}
+@media (max-width:640px){.dbg{grid-template-columns:minmax(0,1fr);grid-template-areas:"us" "ls" "rel" "pk" "cm" "doc" "vol" "key"}}
+@media (max-width:480px){#r-role button{padding:0 11px}}
+
+/* roles */
+.rolesband{background:var(--sea)}
+.uc{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,2fr);gap:20px 70px;margin-top:22px;align-items:center}
+.actor{position:relative;z-index:2;justify-self:center;text-align:center;background:var(--land);border-radius:16px;padding:16px 18px;box-shadow:0 0 0 1.5px var(--brown);max-width:250px}
+.actor .fig{width:46px;height:74px;fill:none;stroke:var(--ink);stroke-width:2.6;stroke-linecap:round}
+.actor h3{font-size:20px;margin:6px 0 4px}
+.actor .sub{font-size:14px;color:var(--muted)}
+.cases{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.cases li{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 16px;align-items:center;padding:8px 14px;border-radius:999px;background:var(--card);box-shadow:0 0 0 1.5px var(--line);transition:box-shadow .3s,opacity .3s}
+.cases li b{font-size:15px}
+.cases li .ep{grid-column:1;font-size:12px;color:var(--muted)}
+.cases li .ans{grid-column:2;grid-row:1/3;font-size:14px;font-weight:700;text-align:right}
+.cases li.yes{box-shadow:0 0 0 2px var(--e)}
+.cases li.yes .ans{color:var(--e)}
+.cases li.no{opacity:.78}
+.cases li.no .ans{color:var(--bad)}
+.cases li.on{box-shadow:0 0 0 3px var(--mag);opacity:1}
+.uclinks path{fill:none;stroke:var(--e);stroke-width:2;opacity:.65}
+.uclinks path.on{stroke:var(--mag);stroke-width:3.2;opacity:1}
+@media (max-width:860px){
+  .uc{grid-template-columns:minmax(0,1fr)}
+  .actor{max-width:none;justify-self:stretch}
+  .uclinks{display:none}
+  .cases li{border-radius:14px;grid-template-columns:minmax(0,1fr)}
+  .cases li .ans{grid-column:1;grid-row:auto;text-align:left}
+}
 footer{background:var(--bg);font-size:14px;color:var(--muted)}
 footer p{max-width:90ch}
 footer p+p{margin-top:8px}
@@ -428,6 +488,64 @@ footer p+p{margin-top:8px}
       <div><h3 data-t="h2h">What survives</h3><p data-t="h2t">The two named volumes keep the database and the report files when containers are rebuilt. docker compose down keeps them; down -v deletes them for good. Keep .env.docker and deploy/certs/ca.key safe and out of Git.</p></div>
       <div><h3 data-t="h3h">What is closed</h3><p data-t="h3t">app:8000 and db:5432 are not published, so other computers cannot reach them. HeidiSQL gets in only through expose.sh, a temporary relay bound to 127.0.0.1 on the server itself.</p></div>
     </div>
+  </div>
+</section>
+
+<section class="band" id="db" aria-labelledby="db-title">
+  <div class="wrap">
+    <h2 id="db-title" data-t="db-h">Six tables hold everything, and none of it can be read</h2>
+    <p class="lede" style="margin-top:12px" data-t="db-l">The db container keeps the six tables of stma/models.py. Each line below is a foreign key: a column that holds the ID of a row in another table. Report files are not in the database; they sit in the stma_documents volume, and their row only names the file. Press an action to see which rows STMA writes.</p>
+    <div class="dkctl" id="db-ctl">
+      <button type="button" data-act="signup" data-t="db-a1">A student registers and signs in</button>
+      <button type="button" data-act="pair" data-t="db-a2">The teacher adds the student</button>
+      <button type="button" data-act="keys" data-t="db-a3">Both generate keys</button>
+      <button type="button" data-act="message" data-t="db-a4">The student sends a message</button>
+      <button type="button" data-act="report" data-t="db-a5">The student sends a report</button>
+      <button type="button" data-act="rotate" data-t="db-a6">The teacher rotates keys</button>
+      <label for="db-stolen"><input type="checkbox" id="db-stolen"> <span data-t="db-steal">Show what a stolen copy reveals</span></label>
+    </div>
+    <div class="dbg" id="db-grid">
+      <article class="tb" id="tb-login_sessions" style="grid-area:ls"></article>
+      <article class="tb" id="tb-users" style="grid-area:us"></article>
+      <article class="tb" id="tb-relationships" style="grid-area:rel"></article>
+      <article class="tb" id="tb-public_keys" style="grid-area:pk"></article>
+      <article class="tb" id="tb-chat_messages" style="grid-area:cm"></article>
+      <article class="tb" id="tb-documents" style="grid-area:doc"></article>
+      <article class="tb vol" id="tb-volume" style="grid-area:vol"></article>
+      <p class="dbkey" style="grid-area:key" data-t="db-key"><b>PK</b> primary key, the row's own random ID · <b>FK</b> foreign key, the ID of a row elsewhere · <b>unique</b> no two rows may share it</p>
+      <svg class="links dblinks" id="db-links" aria-hidden="true"></svg>
+    </div>
+    <p class="dklog" id="db-log" aria-live="polite"></p>
+    <div class="dkfacts">
+      <div><h3 data-t="db-f1h">What a stolen copy gives</h3><p data-t="db-f1">Names, School IDs, who talks to whom and when, file names and sizes, public keys. Not one message or report, DES key, private key, password or login token.</p></div>
+      <div><h3 data-t="db-f2h">Why old keys stay</h3><p data-t="db-f2">Every message and report names the exact key rows it used. The rule unique (user_id, purpose, version) keeps versions apart, and deleting an old key would leave old items unopenable.</p></div>
+      <div><h3 data-t="db-f3h">Ending and deleting</h3><p data-t="db-f3">Ending a relationship only sets active to false, so the history stays. Deleting an account removes its rows in every table, and the server deletes its report files too.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band rolesband" id="roles" aria-labelledby="roles-title">
+  <div class="wrap">
+    <h2 id="roles-title" data-t="r-h">Who can do what, and what the server says to the rest</h2>
+    <p class="lede" style="margin-top:12px" data-t="r-l">STMA has two actors: the Sysadmin, and the client, who is a student or a teacher (evaluator). The page only shows a role what it may do, but the server checks every request again, so typing the address by hand changes nothing. Choose a role, then send every request.</p>
+    <div class="dkctl">
+      <div class="seg" id="r-role" role="group" data-ta="a-role" aria-label="Role">
+        <button type="button" data-role="student" aria-pressed="true" data-t="r-st">Student</button>
+        <button type="button" data-role="teacher" aria-pressed="false" data-t="r-te">Teacher (evaluator)</button>
+        <button type="button" data-role="admin" aria-pressed="false">Sysadmin</button>
+      </div>
+      <button type="button" id="r-try" data-t="r-try">Send every request</button>
+    </div>
+    <div class="uc" id="uc">
+      <div class="actor" id="uc-actor">
+        <svg viewBox="0 0 40 64" class="fig" aria-hidden="true"><circle cx="20" cy="10" r="8"/><path d="M20 18v24M6 28h28M20 42 8 62M20 42l12 20"/></svg>
+        <h3 id="uc-name"></h3>
+        <p class="sub" id="uc-sub"></p>
+      </div>
+      <ol class="cases" id="uc-cases"></ol>
+      <svg class="links uclinks" id="uc-links" aria-hidden="true"></svg>
+    </div>
+    <p class="dklog" id="uc-log" aria-live="polite"></p>
   </div>
 </section>
 
@@ -665,6 +783,28 @@ const TR = {
   "h2t": "İki adlandırılmış volume, konteynerler yeniden oluşturulsa bile veritabanını ve rapor dosyalarını korur. docker compose down onlara dokunmaz; down -v kalıcı olarak siler. .env.docker ve deploy/certs/ca.key dosyalarını güvende ve Git'in dışında tutun.",
   "h3h": "Neler kapalı",
   "h3t": "app:8000 ve db:5432 dışarıya açılmaz; bu yüzden diğer bilgisayarlar onlara ulaşamaz. HeidiSQL yalnızca expose.sh ile girer: sunucunun kendisinde 127.0.0.1'e bağlı, geçici bir aktarıcı.",
+  "db-h": "Her şey altı tabloda, ama hiçbiri okunamaz",
+  "db-l": "db konteyneri, stma/models.py dosyasındaki altı tabloyu tutar. Aşağıdaki her çizgi bir yabancı anahtardır (foreign key): başka bir tablodaki bir satırın ID'sini tutan bir sütun. Rapor dosyaları veritabanında değildir; stma_documents volume'unda durur ve satırları yalnızca dosyanın adını tutar. STMA'nın hangi satırları yazdığını görmek için bir işleme basın.",
+  "db-a1": "Öğrenci kayıt olur ve oturum açar",
+  "db-a2": "Öğretmen öğrenciyi ekler",
+  "db-a3": "İkisi de anahtar üretir",
+  "db-a4": "Öğrenci mesaj gönderir",
+  "db-a5": "Öğrenci rapor gönderir",
+  "db-a6": "Öğretmen anahtarlarını yeniler",
+  "db-steal": "Çalınmış bir kopyanın ne gösterdiğini göster",
+  "db-key": "<b>PK</b> birincil anahtar, satırın kendi rastgele ID'si · <b>FK</b> yabancı anahtar, başka bir satırın ID'si · <b>unique</b> iki satır aynı değeri paylaşamaz",
+  "db-f1h": "Çalınmış bir kopya ne verir",
+  "db-f1": "Adlar, okul numaraları, kimin kiminle ne zaman yazıştığı, dosya adları ve boyutları, açık anahtarlar. Tek bir mesaj ya da rapor, DES anahtarı, özel anahtar, parola veya giriş belirteci vermez.",
+  "db-f2h": "Eski anahtarlar neden kalır",
+  "db-f2": "Her mesaj ve rapor, kullandığı anahtar satırlarını tam olarak gösterir. unique (user_id, purpose, version) kuralı sürümleri ayrı tutar; eski bir anahtarı silmek eski öğeleri açılamaz hâle getirirdi.",
+  "db-f3h": "Sonlandırma ve silme",
+  "db-f3": "Bir ilişkiyi sonlandırmak yalnızca active değerini false yapar, geçmiş kalır. Bir hesabı silmek onun her tablodaki satırlarını kaldırır; sunucu rapor dosyalarını da siler.",
+  "r-h": "Kim ne yapabilir, sunucu geri kalanına ne der",
+  "r-l": "STMA'nın iki aktörü vardır: Sysadmin ve istemci; istemci ya öğrenci ya da öğretmendir (değerlendirici). Sayfa bir role yalnızca yapabileceklerini gösterir, ama sunucu her isteği yeniden denetler; adresi elle yazmak hiçbir şeyi değiştirmez. Bir rol seçin, sonra bütün istekleri gönderin.",
+  "r-st": "Öğrenci",
+  "r-te": "Öğretmen (değerlendirici)",
+  "r-try": "Bütün istekleri gönder",
+  "a-role": "Rol",
   "foot1": "Boyutlar, STMA'nın ürettiği 3072 bitlik RSA anahtarlarına göredir; bu yüzden her imza ve her kilitli DES anahtarı 384 bayttır. Bu sayfada görünen baytlar, STMA ile aynı algoritmalarla tarayıcınızda canlı üretilir: RSA-PSS, RSA-OAEP ve SHA-256 için Web Crypto, DES için de ders kitabındaki test vektörüyle denetlenmiş bir JavaScript kodu. STMA'nın kendi arayüzü İngilizcedir; bu yüzden ekrandaki yazıları İngilizce alıntılanıp Türkçe açıklanmıştır.",
   "foot2": "DES, ders ödevi gerektirdiği için kullanılıyor. 56 bitlik anahtarı, bütün anahtarlar denenerek bulunabilir: 1999'da herkese açık bir yarışmada bu 22 saat sürdü. Gerçek bir sistem AES-GCM kullanırdı."};
 
@@ -1134,6 +1274,222 @@ $("#dk-relay").addEventListener("change", e => {
   else log("Relay stopped: PostgreSQL is closed again.", "Aktarıcı durdu: PostgreSQL yeniden kapalı.");
 });
 
+/* ---------- database ---------- */
+// One sample row per table, taken from a real STMA test run, so the "stolen copy" view is honest.
+const TABLES = {
+  users: {one: ["one account", "bir hesap"], cols: [["id", "PK"], ["username", "unique"], ["password_hash"], ["role"], ["first_name"], ["last_name"], ["school_id", "unique"], ["created_at"]],
+    lock: ["password_hash"],
+    sample: () => [["username", "22001234", 1], ["role", "student", 1], ["first_name", "Ayşe", 1], ["password_hash", "$argon2id$v=19$m=65536,t=3,p=4$ANDvfh/aOzorr…", 0]]},
+  login_sessions: {one: ["one signed-in browser", "oturum açmış bir tarayıcı"], cols: [["id", "PK"], ["user_id", "FK"], ["token_hash", "unique"], ["expires_at"]],
+    lock: ["token_hash"],
+    sample: () => [["user_id", "→ users", 1], ["token_hash", "1971eefe48ad9b89d3acc64a31f98b0f…", 0], ["expires_at", "2026-12-21 06:44", 1]]},
+  relationships: {one: ["one student with one teacher", "bir öğrenci ile bir öğretmen"], cols: [["id", "PK"], ["student_id", "FK"], ["evaluator_id", "FK"], ["active"], ["created_at"]],
+    lock: [], foot: ["unique (student_id, evaluator_id)", "unique (student_id, evaluator_id)"],
+    sample: () => [["student_id", "→ users (22001234)", 1], ["evaluator_id", "→ users (EV1042)", 1], ["active", "true", 1]]},
+  public_keys: {one: ["one public key", "bir açık anahtar"], cols: [["id", "PK"], ["user_id", "FK"], ["purpose"], ["version"], ["public_key_pem"], ["created_at"]],
+    lock: [], foot: ["unique (user_id, purpose, version)", "unique (user_id, purpose, version)"],
+    sample: () => [["purpose", "encryption", 1], ["version", "1", 1], ["public_key_pem", "-----BEGIN PUBLIC KEY----- MIIBojANBgkqhkiG9w0BAQEF…", 1]]},
+  chat_messages: {one: ["one sealed message", "bir mühürlü mesaj"], cols: [["id", "PK"], ["relationship_id", "FK"], ["sender_id", "FK"], ["ciphertext"], ["iv"], ["wrapped_des_key"], ["sender_wrapped_des_key"], ["recipient_key_id", "FK"], ["sender_key_id", "FK"], ["signing_key_id", "FK"], ["created_at"]],
+    lock: ["ciphertext", "wrapped_des_key", "sender_wrapped_des_key"],
+    sample: () => [["sender_id", "→ users (22001234)", 1], ["ciphertext", `${num(dbSizes().msg)} B: 5c e4 98 a9 31 53 90 f5 1c 74 …`, 0], ["wrapped_des_key", "384 B: 48 c2 11 ff ab 35 da 88 …", 0], ["created_at", "2026-12-20 18:45", 1]]},
+  documents: {one: ["one sealed report", "bir mühürlü rapor"], cols: [["id", "PK"], ["relationship_id", "FK"], ["sender_id", "FK"], ["filename"], ["storage_name", "unique"], ["ciphertext_size"], ["iv"], ["wrapped_des_key"], ["recipient_key_id", "FK"], ["signing_key_id", "FK"], ["created_at"]],
+    lock: ["wrapped_des_key"],
+    sample: () => [["filename", "Summer_Training_Report.pdf", 1], ["ciphertext_size", num(44520), 1], ["storage_name", "67da6578-4b74-432b-ae52-…", 1], ["wrapped_des_key", "384 B: 6e 3a 0f 91 …", 0]]},
+  volume: {one: ["volume stma_documents, mounted at /app/storage: one file per report, named by storage_name", "stma_documents volume'u, /app/storage'a bağlı: her rapor için bir dosya, adı storage_name"], cols: [["67da6578-4b74-…", "file"]],
+    lock: ["67da6578-4b74-…"], title: "stma_documents",
+    sample: () => [["67da6578-4b74-…", "94 3a d2 60 04 e0 95 1f 84 68 27 52 … (no %PDF header)", 0]]},
+};
+const DB = {count: {users: 3, login_sessions: 2, relationships: 1, public_keys: 4, chat_messages: 3, documents: 1, volume: 1}, lit: new Set(), written: {}, busy: false};
+// edges: [child table, parent table, label, kind]
+const EDGES = [
+  ["login_sessions", "users", "user_id"], ["relationships", "users", "student_id, evaluator_id"], ["public_keys", "users", "user_id"],
+  ["chat_messages", "users", "sender_id"], ["documents", "users", "sender_id"],
+  ["chat_messages", "relationships", "relationship_id"], ["documents", "relationships", "relationship_id"],
+  ["chat_messages", "public_keys", "3 key IDs"], ["documents", "public_keys", "2 key IDs", "curve"],
+  ["documents", "volume", "storage_name", "vol"],
+];
+function dbSizes() {
+  const m = enc.encode(S.text).length, pack = n => (Math.floor((4 + 384 + n) / 8) + 1) * 8;
+  return {msg: pack(m), report: pack(44127)};
+}
+const rowsWord = n => t(`${num(n)} ${n === 1 ? "row" : "rows"}`, `${num(n)} satır`);
+function renderDb(pop = []) {
+  for (const [name, d] of Object.entries(TABLES)) {
+    const el = $(`#tb-${name}`), w = DB.written[name] || [];
+    const cnt = name === "volume" ? t(`${num(DB.count.volume)} ${DB.count.volume === 1 ? "file" : "files"}`, `${num(DB.count.volume)} dosya`) : rowsWord(DB.count[name]);
+    el.innerHTML = `<h3><code>${d.title || name}</code><span class="cnt${pop.includes(name) ? " pop" : ""}">${cnt}</span></h3><p class="one">${t(...d.one)}</p>`
+      + `<ul class="cols">${d.cols.map(([c, k]) => `<li class="${w.includes(c) ? "w" : ""}${d.lock.includes(c) ? " lock" : ""}"><code>${c}</code>${k ? `<span>${k === "file" ? t("DES ciphertext", "DES şifreli metni") : k}</span>` : ""}</li>`).join("")}</ul>`
+      + (d.foot ? `<p class="one" style="margin:6px 0 0">${t(...d.foot)}</p>` : "")
+      + `<div class="sample">${d.sample().map(([c, v, readable]) => `<div><span class="${readable ? "r" : "x"}">${c}: ${esc(v)}</span></div>`).join("")}</div>`;
+    el.classList.toggle("on", DB.lit.has(name));
+    if (pop.includes(name)) el.querySelector(".cnt").classList.add("pop");
+  }
+  $("#db-grid").classList.toggle("stolen", $("#db-stolen").checked);
+  showDbLog();
+  drawDbLinks();
+}
+function edgePoint(el, box, side) {
+  const a = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+  const x = a.left - b.left, y = a.top - b.top;
+  return {top: {x: x + a.width / 2, y}, bottom: {x: x + a.width / 2, y: y + a.height}, left: {x, y: y + Math.min(a.height / 2, 60)}, right: {x: x + a.width, y: y + Math.min(a.height / 2, 60)},
+    bl: {x: x + a.width * .28, y: y + a.height}, br: {x: x + a.width * .72, y: y + a.height}, mid: {x: x + a.width / 2, y: y + a.height / 2}}[side];
+}
+function drawDbLinks() {
+  const box = $("#db-grid"), svg = $("#db-links");
+  if (getComputedStyle(svg).display === "none") return;
+  const b = box.getBoundingClientRect(); svg.setAttribute("viewBox", `0 0 ${b.width} ${b.height}`);
+  const T = n => $(`#tb-${n}`);
+  const out = [];
+  for (const [child, parent, label, kind] of EDGES) {
+    const c = T(child), p = T(parent);
+    const cr = c.getBoundingClientRect(), pr = p.getBoundingClientRect();
+    let d, lx, ly;
+    if (kind === "curve") {
+      const s = edgePoint(p, box, "bl"), e = edgePoint(c, box, "bl"), low = Math.max(s.y, e.y) + 34;
+      d = `M${s.x} ${s.y} C${s.x} ${low} ${e.x} ${low} ${e.x} ${e.y}`; lx = (s.x + e.x) / 2; ly = low - 6;
+    } else {
+      // leave from the side that faces the other card
+      const dx = (pr.left + pr.width / 2) - (cr.left + cr.width / 2), dy = (pr.top + pr.height / 2) - (cr.top + cr.height / 2);
+      const vertical = Math.abs(dy) > Math.abs(dx) * .6;
+      const s = vertical ? edgePoint(c, box, dy < 0 ? "top" : "bottom") : edgePoint(c, box, dx < 0 ? "left" : "right");
+      const e = vertical ? edgePoint(p, box, dy < 0 ? "bottom" : "top") : edgePoint(p, box, dx < 0 ? "right" : "left");
+      if (child === "documents" && parent === "volume") { Object.assign(s, edgePoint(c, box, "br")); Object.assign(e, edgePoint(p, box, "top")); e.x = s.x; }
+      d = `M${s.x} ${s.y} L${e.x} ${e.y}`; lx = (s.x + e.x) / 2 + (vertical ? 6 : 0); ly = (s.y + e.y) / 2 - (vertical ? 0 : 6);
+    }
+    const on = DB.lit.has(`${child}>${parent}`) ? " on" : "";
+    const lab = label === "3 key IDs" ? t("3 key IDs", "3 anahtar ID'si") : label === "2 key IDs" ? t("2 key IDs", "2 anahtar ID'si") : label;
+    // a two-column label goes on two lines so it fits between the cards
+    const text = lab.includes(", ") ? lab.split(", ").map((part, i) => `<tspan x="${lx}" dy="${i ? 13 : -7}">${part}${i ? "" : ","}</tspan>`).join("") : lab;
+    out.push(`<path class="${kind === "vol" ? "vol" : ""}${on}" d="${d}"/><text class="${on.trim()}" x="${lx}" y="${ly}" text-anchor="middle">${text}</text>`);
+  }
+  svg.innerHTML = out.join("");
+}
+let dbLogged = ["This is a small running deployment: the Sysadmin, one student and one teacher, with two messages already exchanged. Press an action.",
+  "Bu, çalışan küçük bir kurulum: Sysadmin, bir öğrenci ve bir öğretmen; şimdiye kadar iki mesaj gönderilmiş. Bir işleme basın."];
+const showDbLog = () => { $("#db-log").innerHTML = t(...dbLogged); };
+function dbLog(en, tr) { dbLogged = [en, tr]; showDbLog(); }
+async function dbAct(act) {
+  if (DB.busy) return; DB.busy = true; $$("#db-ctl button").forEach(b => b.disabled = true);
+  const sz = dbSizes();
+  const step = async (tables, edges, written, en, tr, add) => {
+    DB.lit = new Set([...tables, ...edges]); DB.written = written;
+    for (const [n, k] of Object.entries(add || {})) DB.count[n] += k;
+    dbLog(en, tr); renderDb(Object.keys(add || {})); await wait(1900);
+  };
+  if (act === "signup") {
+    await step(["users"], [], {users: ["id", "username", "password_hash", "role", "first_name", "last_name", "school_id", "created_at"]},
+      "Registration adds a <b>users</b> row. The School ID becomes the username, the password is kept only as an Argon2id hash, and the role stays pending until the Sysadmin sets it.",
+      "Kayıt bir <b>users</b> satırı ekler. Okul numarası kullanıcı adı olur, parola yalnızca Argon2id özeti olarak saklanır ve rol, Sysadmin belirleyene kadar pending kalır.", {users: 1});
+    await step(["login_sessions", "users"], ["login_sessions>users"], {login_sessions: ["id", "user_id", "token_hash", "expires_at"]},
+      "Signing in adds a <b>login_sessions</b> row with the SHA-256 of the login token, never the token itself, and an expiry 12 hours later. Signing out deletes the row.",
+      "Oturum açmak bir <b>login_sessions</b> satırı ekler: giriş belirtecinin kendisi değil, SHA-256 özeti ve 12 saat sonraki bitiş zamanı. Oturumu kapatmak satırı siler.", {login_sessions: 1});
+  } else if (act === "pair") {
+    await step(["relationships", "users"], ["relationships>users"], {relationships: ["id", "student_id", "evaluator_id", "active", "created_at"]},
+      "The teacher types the student's exact School ID. One <b>relationships</b> row links the two users, with active = true. The same pair can never be stored twice.",
+      "Öğretmen öğrencinin okul numarasını tam olarak yazar. Bir <b>relationships</b> satırı iki kullanıcıyı active = true ile bağlar. Aynı çift iki kez saklanamaz.", {relationships: 1});
+  } else if (act === "keys") {
+    await step(["public_keys", "users"], ["public_keys>users"], {public_keys: ["id", "user_id", "purpose", "version", "public_key_pem", "created_at"]},
+      `Each browser makes an ${key("S", 1)} and an ${key("E", 1)} pair and uploads only the public halves: four <b>public_keys</b> rows, version 1. The private halves are .pem files on the two computers. There is no column for them.`,
+      `Her tarayıcı bir ${key("S", 1)} ve bir ${key("E", 1)} çifti üretir ve yalnızca açık yarılarını yükler: sürümü 1 olan dört <b>public_keys</b> satırı. Özel yarılar iki bilgisayardaki .pem dosyalarıdır; onlar için bir sütun yoktur.`, {public_keys: 4});
+  } else if (act === "message") {
+    await step(["chat_messages", "relationships", "users", "public_keys"], ["chat_messages>relationships", "chat_messages>users", "chat_messages>public_keys"],
+      {chat_messages: ["id", "relationship_id", "sender_id", "ciphertext", "iv", "wrapped_des_key", "sender_wrapped_des_key", "recipient_key_id", "sender_key_id", "signing_key_id", "created_at"]},
+      `The message arrives sealed: <b>${num(sz.msg)} bytes</b> of ciphertext, an 8-byte IV and its DES key wrapped twice, 384 bytes for the teacher's ${key("E", 1, 1)} and 384 for the student's own. Three key IDs name the rows used. There is no column for the text.`,
+      `Mesaj mühürlü gelir: <b>${num(sz.msg)} bayt</b> şifreli metin, 8 baytlık IV ve DES anahtarının iki kilitli kopyası, 384 bayt öğretmenin ${key("E", 1, 1)} anahtarı için ve 384 bayt öğrencinin kendisi için. Üç anahtar ID'si kullanılan satırları gösterir. Metin için bir sütun yoktur.`, {chat_messages: 1});
+  } else if (act === "report") {
+    await step(["documents", "relationships", "users", "public_keys"], ["documents>relationships", "documents>users", "documents>public_keys"],
+      {documents: ["id", "relationship_id", "sender_id", "filename", "storage_name", "ciphertext_size", "iv", "wrapped_des_key", "recipient_key_id", "signing_key_id", "created_at"]},
+      "A <b>documents</b> row keeps the file name, the size, the IV, one wrapped DES key and two key IDs: the teacher's E and the student's S.",
+      "Bir <b>documents</b> satırı dosya adını, boyutu, IV'yi, kilitli bir DES anahtarını ve iki anahtar ID'sini tutar: öğretmenin E ve öğrencinin S anahtarı.", {documents: 1});
+    await step(["documents", "volume"], ["documents>volume"], {documents: ["storage_name"], volume: ["67da6578-4b74-…"]},
+      `The ciphertext itself, <b>${num(sz.report)} bytes</b> for a 44,127-byte PDF, is written to the stma_documents volume under the random storage_name. Only the browser of the teacher can open it.`,
+      `Şifreli metnin kendisi, 44.127 baytlık bir PDF için <b>${num(sz.report)} bayt</b>, stma_documents volume'una rastgele storage_name adıyla yazılır. Onu yalnızca öğretmenin tarayıcısı açabilir.`, {volume: 1});
+  } else if (act === "rotate") {
+    await step(["public_keys", "users"], ["public_keys>users"], {public_keys: ["version", "public_key_pem"]},
+      `Rotation adds the teacher's ${key("S", 2, 1)} and ${key("E", 2, 1)} as new rows with version 2. The version 1 rows stay, because older messages and reports name them in recipient_key_id and signing_key_id.`,
+      `Anahtar yenileme, öğretmenin ${key("S", 2, 1)} ve ${key("E", 2, 1)} anahtarlarını sürüm 2 olarak yeni satırlara ekler. Sürüm 1 satırları kalır, çünkü eski mesajlar ve raporlar onları recipient_key_id ve signing_key_id sütunlarında gösterir.`, {public_keys: 2});
+  }
+  DB.lit = new Set(); DB.written = {}; renderDb();
+  DB.busy = false; $$("#db-ctl button").forEach(b => b.disabled = false);
+}
+$("#db-ctl").addEventListener("click", e => { const b = e.target.closest("button[data-act]"); if (b) dbAct(b.dataset.act); });
+$("#db-stolen").addEventListener("change", e => {
+  if (e.target.checked) dbLog("A stolen copy, one row per table: the names, IDs, times, file names and sizes in plain text are readable; everything in <b style=\"color:var(--mag)\">magenta</b> is a hash or ciphertext and opens for nobody without a private key.",
+    "Çalınmış bir kopya, her tablodan bir satır: düz metin olan adlar, ID'ler, zamanlar, dosya adları ve boyutlar okunur; <b style=\"color:var(--mag)\">pembe</b> olan her şey bir özet ya da şifreli metindir ve özel anahtar olmadan kimse açamaz.");
+  else dbLog("Back to the structure. The ● marks the columns that hold only hashes or ciphertext.", "Yapıya dönüldü. ● işareti, yalnızca özet ya da şifreli metin tutan sütunları gösterir.");
+  renderDb();
+});
+
+/* ---------- roles ---------- */
+const UC = [
+  {n: ["Register and sign in", "Kayıt olmak ve oturum açmak"], ep: "POST /api/auth/register, /login", ok: ["student", "teacher", "admin"],
+    note: {admin: ["sign in only: the account is made on the server with stma.cli", "yalnızca oturum açar: hesap sunucuda stma.cli ile açılır"]}},
+  {n: ["Chat with the partner", "Eşiyle sohbet etmek"], ep: "GET, POST /api/relationships/{id}/messages", ok: ["student", "teacher"], no: {admin: [404, "Relationship not found."]}},
+  {n: ["Generate and rotate RSA keys", "RSA anahtarı üretmek ve yenilemek"], ep: "POST /api/relationships/{id}/keys", ok: ["student", "teacher"], no: {admin: [404, "Relationship not found."]}},
+  {n: ["Send a signed, DES-encrypted report", "İmzalı, DES ile şifreli rapor göndermek"], ep: "POST /api/relationships/{id}/documents", ok: ["student", "teacher"], no: {admin: [404, "Relationship not found."]}},
+  {n: ["Verify and download a report", "Raporu doğrulayıp indirmek"], ep: "GET /api/relationships/{id}/documents", ok: ["student", "teacher"], no: {admin: [404, "Relationship not found."]}},
+  {n: ["Add a student by School ID", "Okul numarasıyla öğrenci eklemek"], ep: "POST /api/relationships", ok: ["teacher"], no: {student: [403, "This operation is not permitted."], admin: [403, "This operation is not permitted."]}},
+  {n: ["End the relationship", "İlişkiyi sonlandırmak"], ep: "DELETE /api/relationships/{id}", ok: ["teacher"], no: {student: [403, "This operation is not permitted."], admin: [403, "This operation is not permitted."]}},
+  {n: ["Assign account roles", "Hesaplara rol atamak"], ep: "PATCH /api/admin/users/{id}/role", ok: ["admin"], no: {student: [403, "This operation is not permitted."], teacher: [403, "This operation is not permitted."]}},
+  {n: ["Delete an account", "Hesap silmek"], ep: "DELETE /api/admin/users/{id}", ok: ["admin"], no: {student: [403, "This operation is not permitted."], teacher: [403, "This operation is not permitted."]}},
+  {n: ["View server health", "Sunucu sağlığını görmek"], ep: "GET /api/admin/health", ok: ["admin"], no: {student: [403, "This operation is not permitted."], teacher: [403, "This operation is not permitted."]}},
+  {n: ["Read someone else's conversation", "Başkasının konuşmasını okumak"], ep: "GET /api/relationships/{other}/messages", ok: [], no: {student: [404, "Relationship not found."], teacher: [404, "Relationship not found."], admin: [404, "Relationship not found."]}},
+];
+const ROLE = {
+  student: {name: ["Student", "Öğrenci"], sub: ["Registers, then waits for a role. Works only inside the conversations a teacher opened.", "Kayıt olur, sonra rol bekler. Yalnızca bir öğretmenin açtığı konuşmalarda çalışır."]},
+  teacher: {name: ["Teacher (evaluator)", "Öğretmen (değerlendirici)"], sub: ["Adds students by exact School ID and can end a relationship.", "Öğrencileri tam okul numarasıyla ekler ve bir ilişkiyi sonlandırabilir."]},
+  admin: {name: ["Sysadmin", "Sysadmin"], sub: ["Manages accounts and watches health. Even the conversation list answers 403: Sysadmins do not access client workspaces.", "Hesapları yönetir ve sağlığı izler. Konuşma listesi bile 403 döner: Sysadmins do not access client workspaces."]},
+};
+const RS = {role: "student", lit: -1, busy: false};
+function renderRoles() {
+  const r = ROLE[RS.role];
+  $("#uc-name").textContent = t(...r.name); $("#uc-sub").textContent = t(...r.sub);
+  $$("#r-role button").forEach(b => b.setAttribute("aria-pressed", b.dataset.role === RS.role));
+  $("#uc-cases").innerHTML = UC.map((u, i) => {
+    const yes = u.ok.includes(RS.role), no = u.no?.[RS.role], note = u.note?.[RS.role];
+    const ans = yes ? (note ? `✓ ${t(...note)}` : t("✓ allowed", "✓ izinli")) : `✕ ${no[0]} ${no[1]}`;
+    return `<li class="${yes ? "yes" : "no"}${RS.lit === i ? " on" : ""}" data-i="${i}"><b>${t(...u.n)}</b><code class="ep">${u.ep}</code><span class="ans">${ans}</span></li>`;
+  }).join("");
+  drawUcLinks();
+  showUcLog();
+}
+function drawUcLinks() {
+  const box = $("#uc"), svg = $("#uc-links");
+  if (getComputedStyle(svg).display === "none") return;
+  const b = box.getBoundingClientRect(); svg.setAttribute("viewBox", `0 0 ${b.width} ${b.height}`);
+  const a = $("#uc-actor").getBoundingClientRect(), sx = a.right - b.left, sy = a.top - b.top + a.height / 2;
+  svg.innerHTML = $$("#uc-cases li.yes").map(li => {
+    const r = li.getBoundingClientRect(), ex = r.left - b.left, ey = r.top - b.top + r.height / 2, mx = (sx + ex) / 2;
+    return `<path class="${li.classList.contains("on") ? "on" : ""}" d="M${sx} ${sy} C${mx} ${sy} ${mx} ${ey} ${ex} ${ey}"/>`;
+  }).join("");
+}
+let ucLogged = null;
+const showUcLog = () => {
+  $("#uc-log").innerHTML = ucLogged ? t(...ucLogged) : t(`Lines lead to what a ${t(...ROLE[RS.role].name).toLowerCase()} may do. Everything else is refused by the server, with the answer shown in red.`,
+    `Çizgiler, ${t(...ROLE[RS.role].name).toLowerCase()} rolünün yapabileceklerine gider. Geri kalan her şeyi sunucu reddeder; yanıt kırmızıyla gösterilir.`);
+};
+$("#r-role").addEventListener("click", e => { const b = e.target.closest("button"); if (!b || RS.busy) return; RS.role = b.dataset.role; RS.lit = -1; ucLogged = null; renderRoles(); });
+$("#r-try").addEventListener("click", async () => {
+  if (RS.busy) return; RS.busy = true; $("#r-try").disabled = true;
+  for (let i = 0; i < UC.length; i++) {
+    const u = UC[i], no = u.no?.[RS.role];
+    RS.lit = i;
+    ucLogged = !no
+      ? [`<code>${u.ep}</code> → <b>200</b>: allowed for this role.`, `<code>${u.ep}</code> → <b>200</b>: bu rol için izinli.`]
+      : [`<code>${u.ep}</code> → <b style="color:var(--bad)">${no[0]} ${esc(no[1])}</b> ${no[0] === 403 ? "require_role refuses the wrong role." : "require_participant hides conversations you are not part of."}`,
+         `<code>${u.ep}</code> → <b style="color:var(--bad)">${no[0]} ${esc(no[1])}</b> ${no[0] === 403 ? "require_role yanlış rolü reddeder." : "require_participant, parçası olmadığınız konuşmaları gizler."}`];
+    renderRoles();
+    $(`#uc-cases li[data-i="${i}"]`).scrollIntoView?.({block: "nearest", behavior: still ? "auto" : "smooth"});
+    await wait(1300);
+  }
+  RS.lit = -1;
+  ucLogged = RS.role === "admin"
+    ? ["Done: the Sysadmin runs the server but cannot open a single conversation. Even with the database, it would see only ciphertext.", "Bitti: Sysadmin sunucuyu yönetir ama tek bir konuşmayı bile açamaz. Veritabanına baksa da yalnızca şifreli metin görür."]
+    : ["Done: every refusal came from the server, whatever the page shows or hides.", "Bitti: her ret sunucudan geldi; sayfanın ne gösterdiği ya da gizlediği önemli değil."];
+  renderRoles();
+  RS.busy = false; $("#r-try").disabled = false;
+});
+
 /* ---------- language ---------- */
 const EN = {}, EN_ARIA = {};
 $$("[data-t]").forEach(el => { EN[el.dataset.t] ??= el.innerHTML; });
@@ -1145,7 +1501,7 @@ function setLang(lang) {
   $$("[data-t]").forEach(el => { el.innerHTML = t(EN, TR)[el.dataset.t]; });
   $$("[data-ta]").forEach(el => el.setAttribute("aria-label", t(EN_ARIA, TR)[el.dataset.ta]));
   $$("#lang button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
-  playLabel(); renderBars(); renderKeys(); renderDocker();
+  playLabel(); renderBars(); renderKeys(); renderDocker(); renderDb(); renderRoles();
   measure(); renderStep(false);
 }
 function chooseLang(lang) {
@@ -1163,12 +1519,11 @@ addEventListener("hashchange", () => { const h = location.hash.slice(1); if ((h 
 
 /* ---------- start ---------- */
 setLang(firstLang());
-const fit = new ResizeObserver(() => { measure(); drawDone(); packet.style.transform = spot(route()[routeIndex(STEPS[S.step][0])]); fitLabels(); drawLinks(); });
-fit.observe(stage); fit.observe($("#bars")); fit.observe(dk);
-document.fonts?.ready.then(() => { measure(); renderStep(false); fitLabels(); drawLinks(); });
+const fit = new ResizeObserver(() => { measure(); drawDone(); packet.style.transform = spot(route()[routeIndex(STEPS[S.step][0])]); fitLabels(); drawLinks(); drawDbLinks(); drawUcLinks(); });
+fit.observe(stage); fit.observe($("#bars")); fit.observe(dk); fit.observe($("#db-grid")); fit.observe($("#uc"));
+document.fonts?.ready.then(() => { measure(); renderStep(false); fitLabels(); drawLinks(); drawDbLinks(); drawUcLinks(); });
 makeKeys().catch(() => { cryptoState = "blocked"; renderStep(false); });
 }
 </script>
-<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

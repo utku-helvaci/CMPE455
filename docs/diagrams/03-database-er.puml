@@ -17,7 +17,7 @@ entity users {
   * role : varchar(20)
   first_name : varchar(80)
   last_name : varchar(80)
-  school_id : varchar(80)
+  school_id : varchar(80) <<unique>>
   * created_at : timestamp
 }
 
