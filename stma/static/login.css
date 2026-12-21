@@ -1085,7 +1085,7 @@ button:disabled {
 .private-key-controls {
   display: grid;
   gap: 8px;
-  max-width: 540px;
+  max-width: 640px;
   padding: 18px;
   border: 1px solid #e3e8ef;
   border-radius: 9px;
@@ -1132,6 +1132,240 @@ button:disabled {
   margin: 0 0 6px;
   padding: 9px;
   font-size: 11px;
+}
+
+.private-key-heading {
+  margin: 0;
+  color: #27364d;
+  font-size: 13px;
+}
+
+.private-key-help {
+  margin: 0;
+  color: #69778d;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.private-key-slots {
+  display: grid;
+  gap: 10px;
+}
+
+.key-version {
+  display: grid;
+  gap: 4px;
+  padding: 11px 14px;
+  border: 1px solid #e3e8ef;
+  border-radius: 9px;
+  background: #fbfcfe;
+}
+
+.key-version.newest {
+  border-color: #c9d8ee;
+  background: #f6f9fe;
+}
+
+.key-version-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+  margin-bottom: 2px;
+}
+
+.key-version-heading strong {
+  color: #27364d;
+  font-size: 12px;
+}
+
+.key-version-dates {
+  color: #8a95a5;
+  font-size: 10px;
+}
+
+.key-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: #216b4b;
+  background: #e5f5ec;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.key-badge.old {
+  color: #5f6b7c;
+  background: #edf0f4;
+}
+
+.key-badge.expired {
+  color: #9c2f38;
+  background: #fdecee;
+}
+
+.key-slot {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+
+.key-slot-label {
+  color: #44536a;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.key-slot-status {
+  overflow: hidden;
+  color: #8a95a5;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.key-slot-status.loaded {
+  color: #216b4b;
+  font-weight: 650;
+}
+
+.key-slot-empty {
+  margin: 0;
+  color: #8b96a6;
+  font-size: 11px;
+}
+
+.key-dates.expired {
+  color: #9c2f38;
+  font-weight: 650;
+}
+
+.renew-dialog {
+  width: min(520px, calc(100vw - 32px));
+  padding: 28px;
+  border: 1px solid #e4e9f0;
+  border-radius: 14px;
+  color: #27364d;
+  background: #fff;
+  box-shadow: 0 24px 70px rgb(28 43 67 / 22%);
+}
+
+.renew-dialog::backdrop {
+  background: rgb(23 33 50 / 45%);
+}
+
+.renew-dialog .eyebrow {
+  margin-bottom: 8px;
+}
+
+.renew-dialog h2 {
+  margin: 0 0 10px;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+
+.renew-text {
+  margin: 0 0 16px;
+  color: #5d6b80;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.renew-dialog .private-key-downloads {
+  margin-bottom: 16px;
+}
+
+.renew-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.renew-actions .secondary-button {
+  width: auto;
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 11px;
+}
+
+.admin-logs {
+  margin-top: 40px;
+  padding-top: 28px;
+  border-top: 1px solid #e6ebf2;
+}
+
+.admin-logs .admin-description {
+  max-width: 640px;
+  margin: 12px 0 16px;
+}
+
+.log-filter select {
+  width: auto;
+  min-height: 38px;
+  margin: 0;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+.log-table-wrap {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid #e6ebf2;
+  border-radius: 9px;
+}
+
+.log-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.log-table th {
+  position: sticky;
+  top: 0;
+  padding: 8px 10px;
+  color: #5f6b7c;
+  background: #f3f6fa;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.log-table td {
+  padding: 7px 10px;
+  border-top: 1px solid #eef1f5;
+  color: #3a4860;
+  white-space: nowrap;
+}
+
+.log-request {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 10.5px;
+}
+
+.log-status {
+  font-weight: 700;
+}
+
+.log-status.ok {
+  color: #216b4b;
+}
+
+.log-status.refused {
+  color: #9a6a12;
+}
+
+.log-status.error {
+  color: #9c2f38;
+}
+
+.log-table .log-empty {
+  color: #8b96a6;
+  text-align: center;
 }
 
 .admin-workspace {
@@ -1428,6 +1662,20 @@ button:disabled {
 
   .health-stats {
     grid-template-columns: 1fr;
+  }
+
+  .key-slot {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 10px;
+  }
+
+  .key-slot-label {
+    grid-column: 1 / -1;
+  }
+
+  .log-table th,
+  .log-table td {
+    padding: 6px 7px;
   }
 }
 

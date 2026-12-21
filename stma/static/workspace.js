@@ -15,6 +15,7 @@ const keyList = document.querySelector("#key-list");
 const logoutButton = document.querySelector("#logout-button");
 const logoutMessage = document.querySelector("#logout-message");
 const addStudentForm = document.querySelector("#add-student-form");
+const renewDialog = document.querySelector("#renew-dialog");
 
 class ApiError extends Error {
   constructor(message, status) {
@@ -36,8 +37,14 @@ const state = {
   operationId: 0,
   pendingCrypto: new Map(),
   loadId: 0,
-  signingPrivatePem: null,
-  encryptionPrivatePem: null,
+  // Loaded private keys, in this tab's memory only: public key id -> { pem, fileName }.
+  // There is one entry per key file, so the keys of several rotations can be loaded together.
+  privateKeys: new Map(),
+  // The RSA modulus of each published key, to recognise which key a chosen file belongs to.
+  modulusCache: new Map(),
+  keysSignature: "",
+  adminLogTimer: null,
+  logsRendered: "",
   messages: [],
   // Decrypted chat lives only in this tab's memory: message id -> { text } or { error }.
   messageText: new Map(),
@@ -134,6 +141,49 @@ function latestKey(userId, purpose) {
     .sort((a, b) => b.version - a.version)[0];
 }
 
+function myKeys(purpose) {
+  return state.keys
+    .filter((key) => key.user_id === state.user.id && key.purpose === purpose)
+    .sort((a, b) => b.version - a.version);
+}
+
+function privateKeyFor(keyId) {
+  return state.privateKeys.get(keyId)?.pem || null;
+}
+
+// New items are always signed with the newest signing key, so only its file can sign.
+function signingPrivatePem() {
+  const current = latestKey(state.user.id, "signing");
+  return current ? privateKeyFor(current.id) : null;
+}
+
+function hasDecryptionKey() {
+  return myKeys("encryption").some((key) => state.privateKeys.has(key.id));
+}
+
+// The encryption key that opens a message for the reader: the receiver's copy of the DES key
+// was wrapped with the receiver's key, the sender's copy with the sender's own key.
+function readerKeyId(message) {
+  return message.sender_id === state.user.id ? message.sender_key_id : message.recipient_key_id;
+}
+
+function keyVersion(keyId) {
+  return state.keys.find((key) => key.id === keyId)?.version;
+}
+
+function keyLifetimeDays(key) {
+  return Math.round((Date.parse(key.expires_at) - Date.parse(key.created_at)) / 86400000);
+}
+
+function formatDate(value) {
+  return new Date(value).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+}
+
+// Changes when a key is added or when a key expires, which happens without any new key id.
+function keysSignature(keys) {
+  return keys.map((key) => `${key.id}${key.expired ? "!" : ""}`).join(",");
+}
+
 function counterpartFor(relationship) {
   const isStudent = state.user.role === "student";
   return {
@@ -209,8 +259,9 @@ async function startWorkspace(token, user) {
   state.relationship = null;
   state.relationships = [];
   state.keys = [];
-  state.signingPrivatePem = null;
-  state.encryptionPrivatePem = null;
+  state.keysSignature = "";
+  state.privateKeys.clear();
+  state.modulusCache.clear();
   workspaceLoginView.hidden = true;
   workspace.hidden = false;
   document.querySelector("#workspace-account-name").textContent =
@@ -223,6 +274,8 @@ async function startWorkspace(token, user) {
     clientWorkspace.hidden = true;
     adminWorkspace.hidden = false;
     await refreshAdminDashboard();
+    clearInterval(state.adminLogTimer);
+    state.adminLogTimer = setInterval(refreshLogs, 5000);
     return;
   }
 
@@ -281,6 +334,10 @@ async function stopWorkspace() {
   state.pollTimer = null;
   clearInterval(state.relationshipTimer);
   state.relationshipTimer = null;
+  clearInterval(state.adminLogTimer);
+  state.adminLogTimer = null;
+  state.logsRendered = "";
+  if (renewDialog.open) renewDialog.close();
   state.worker?.terminate();
   state.worker = null;
   for (const pending of state.pendingCrypto.values()) {
@@ -293,8 +350,9 @@ async function stopWorkspace() {
   state.relationship = null;
   state.relationships = [];
   state.keys = [];
-  state.signingPrivatePem = null;
-  state.encryptionPrivatePem = null;
+  state.keysSignature = "";
+  state.privateKeys.clear();
+  state.modulusCache.clear();
   state.messages = [];
   state.messageText.clear();
   state.decryptingMessages.clear();
@@ -302,8 +360,8 @@ async function stopWorkspace() {
   state.pollError = false;
   chatMessages.replaceChildren();
   document.querySelector("#chat-key-notice").hidden = true;
-  document.querySelector("#signing-private-key").value = "";
-  document.querySelector("#encryption-private-key").value = "";
+  document.querySelector("#private-key-slots").replaceChildren();
+  document.querySelector("#log-rows").replaceChildren();
   workspace.hidden = true;
   document.title = "Sign in · STMA";
   logoutMessage.hidden = true;
@@ -338,12 +396,14 @@ async function selectRelationship(relationshipId) {
     ]);
     if (requestId !== state.loadId) return;
     state.keys = keys;
+    state.keysSignature = keysSignature(keys);
     state.messages = messages;
     renderKeys();
     renderMessages({ force: true });
     updateChatKeyNotice();
     renderDocuments(documents);
     setConnectionStatus(true);
+    checkKeyRenewal();
     decryptMessages();
     state.pollTimer = setInterval(() => refreshMessages(relationshipId), 3000);
   } catch (error) {
@@ -376,17 +436,16 @@ function setConnectionStatus(connected) {
 function messageContent(message) {
   const entry = state.messageText.get(message.id);
   if (entry && "text" in entry) return { text: entry.text };
-  if (!state.encryptionPrivatePem) return { placeholder: "Encrypted message" };
+  if (!hasDecryptionKey()) return { placeholder: "Encrypted message" };
+  const version = keyVersion(readerKeyId(message));
+  const notLoaded = {
+    placeholder: `Encrypted for your encryption key${version ? ` v${version}` : ""}, which is not loaded`,
+  };
+  if (!privateKeyFor(readerKeyId(message))) return notLoaded;
   if (!entry) return { placeholder: "Decrypting…" };
   switch (entry.error) {
-    case "wrong-key": {
-      const own = message.sender_id === state.user.id;
-      const keyId = own ? message.sender_key_id : message.recipient_key_id;
-      const version = state.keys.find((key) => key.id === keyId)?.version;
-      return {
-        placeholder: `Encrypted for your encryption key${version ? ` v${version}` : ""}, which is not loaded`,
-      };
-    }
+    case "wrong-key":
+      return notLoaded;
     case "signature":
       return {
         placeholder: "Hidden: the signature check failed, so this message was changed or not signed by its sender",
@@ -408,7 +467,7 @@ function renderMessages({ force = false } = {}) {
     state.relationship?.id,
     state.messages.map((message) => message.id).join(","),
     state.messageCacheVersion,
-    Boolean(state.encryptionPrivatePem),
+    [...state.privateKeys.keys()].join(","),
     state.keys.length,
   ].join("|");
   if (!force && view === state.messagesRendered) return;
@@ -469,14 +528,21 @@ function chatKeyNotice() {
       action: true,
     };
   }
-  if (!latestKey(counterpart.id, "encryption")) {
+  const partnerKey = latestKey(counterpart.id, "encryption");
+  if (!partnerKey) {
     return {
       text: `Messages are end-to-end encrypted. You can send messages once ${counterpart.name} generates their keys.`,
       action: false,
     };
   }
-  const needsSigning = !state.signingPrivatePem;
-  const needsDecryption = !state.encryptionPrivatePem;
+  if (partnerKey.expired) {
+    return {
+      text: `${counterpart.name}’s keys are more than ${keyLifetimeDays(partnerKey)} days old, so nothing new can be encrypted for them. You can send messages and reports again after they generate new keys; STMA asks them to when they next open this conversation.`,
+      action: false,
+    };
+  }
+  const needsSigning = !signingPrivatePem();
+  const needsDecryption = !hasDecryptionKey();
   if (needsSigning && needsDecryption) {
     return {
       text: "Messages are end-to-end encrypted. Load your signing and decryption private keys in the Security keys tab to send and read them.",
@@ -489,9 +555,13 @@ function chatKeyNotice() {
   if (needsSigning) {
     return { text: "Load your signing private key in the Security keys tab to send messages.", action: true };
   }
-  if (state.messages.some((message) => state.messageText.get(message.id)?.error === "wrong-key")) {
+  if (
+    state.messages.some(
+      (message) => !state.messageText.has(message.id) && !privateKeyFor(readerKeyId(message)),
+    )
+  ) {
     return {
-      text: "Some messages were encrypted for another version of your encryption key. Load that version's private key file to read them.",
+      text: "Some messages were encrypted for an older version of your encryption key. Load that version's decryption key file in the Security keys tab to read them.",
       action: true,
     };
   }
@@ -506,10 +576,13 @@ function updateChatKeyNotice() {
   document.querySelector("#chat-key-notice-open").hidden = !notice.action;
 }
 
-async function decryptMessage(message, privatePem) {
+async function decryptMessage(message) {
   const signerKey = state.keys.find((key) => key.id === message.signing_key_id);
   // The key list can lag one poll behind a new message; the next poll retries it.
   if (!signerKey) return;
+  const keyId = readerKeyId(message);
+  const privatePem = privateKeyFor(keyId);
+  if (!privatePem) return;
   const own = message.sender_id === state.user.id;
   state.decryptingMessages.add(message.id);
   try {
@@ -523,8 +596,8 @@ async function decryptMessage(message, privatePem) {
     });
     state.messageText.set(message.id, { text });
   } catch (error) {
-    // A failure only counts for the key it was tried with: loading another key retries it.
-    if (error.code && state.encryptionPrivatePem === privatePem) {
+    // A failure only counts for the key file it was tried with: loading another file retries it.
+    if (error.code && privateKeyFor(keyId) === privatePem) {
       state.messageText.set(message.id, { error: error.code });
     }
   } finally {
@@ -533,14 +606,17 @@ async function decryptMessage(message, privatePem) {
 }
 
 async function decryptMessages() {
-  const privatePem = state.encryptionPrivatePem;
   const relationshipId = state.relationship?.id;
-  if (!privatePem || !relationshipId) return;
+  if (!relationshipId) return;
+  // Each message is opened with the loaded key file of the key version it names.
   const waiting = state.messages.filter(
-    (message) => !state.messageText.has(message.id) && !state.decryptingMessages.has(message.id),
+    (message) =>
+      !state.messageText.has(message.id) &&
+      !state.decryptingMessages.has(message.id) &&
+      privateKeyFor(readerKeyId(message)),
   );
   if (waiting.length === 0) return;
-  await Promise.all(waiting.map((message) => decryptMessage(message, privatePem)));
+  await Promise.all(waiting.map((message) => decryptMessage(message)));
   if (state.relationship?.id !== relationshipId) return;
   state.messageCacheVersion += 1;
   renderMessages();
@@ -558,7 +634,8 @@ function retryMessageDecryption() {
 }
 
 async function sealMessage(text) {
-  if (!state.signingPrivatePem) {
+  const signingPem = signingPrivatePem();
+  if (!signingPem) {
     throw new Error("Load your signing private key in the Security keys tab before sending messages.");
   }
   const counterpart = counterpartFor(state.relationship);
@@ -573,7 +650,7 @@ async function sealMessage(text) {
   }
   const sealed = await cryptoRequest("encrypt-message", {
     text,
-    signingPrivatePem: state.signingPrivatePem,
+    signingPrivatePem: signingPem,
     signingPublicPem: signingKey.public_key_pem,
     recipientPublicPem: recipientKey.public_key_pem,
     senderPublicPem: senderKey.public_key_pem,
@@ -584,6 +661,30 @@ async function sealMessage(text) {
     sender_key_id: senderKey.id,
     signing_key_id: signingKey.id,
   };
+}
+
+async function reloadKeys() {
+  const keys = await api(`/api/relationships/${state.relationship.id}/keys`);
+  state.keys = keys;
+  state.keysSignature = keysSignature(keys);
+  renderKeys();
+  updateChatKeyNotice();
+  checkKeyRenewal();
+}
+
+// The server accepts only the newest, unexpired key of each user (409 otherwise). The key list
+// can be one poll behind a partner's new keys, so after a 409 the list is reloaded and the item
+// is sealed once more if a key changed; otherwise the server's explanation is shown.
+async function sendWithCurrentKeys(send) {
+  const before = state.keysSignature;
+  try {
+    return await send();
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 409)) throw error;
+    await reloadKeys();
+    if (state.keysSignature === before || !latestKey(state.user.id, "signing")) throw error;
+    return send();
+  }
 }
 
 async function refreshMessages(relationshipId) {
@@ -603,11 +704,11 @@ async function refreshMessages(relationshipId) {
     }
     // Keys first: a new message may be signed with a key that arrived in this same poll.
     // Re-render only on change so in-progress buttons and key download links survive polling.
-    const keysChanged =
-      keys.map((key) => key.id).join(",") !== state.keys.map((key) => key.id).join(",");
-    if (keysChanged) {
+    if (keysSignature(keys) !== state.keysSignature) {
       state.keys = keys;
+      state.keysSignature = keysSignature(keys);
       renderKeys();
+      checkKeyRenewal();
     }
     state.messages = messages;
     renderMessages();
@@ -718,9 +819,12 @@ async function receiveDocument(record, button) {
   const originalLabel = button.textContent;
   button.textContent = "Verifying…";
   try {
-    if (!state.encryptionPrivatePem) {
+    const privatePem = privateKeyFor(record.recipient_key_id);
+    if (!privatePem) {
       throw new Error(
-        "Load your decryption private key in the Security keys tab, then verify this report again.",
+        hasDecryptionKey()
+          ? `This report was encrypted for your encryption key v${keyVersion(record.recipient_key_id)}. Load that version's decryption key file in the Security keys tab, then verify it again.`
+          : "Load your decryption private key in the Security keys tab, then verify this report again.",
       );
     }
     const signerKey = state.keys.find((key) => key.id === record.signing_key_id);
@@ -732,7 +836,7 @@ async function receiveDocument(record, button) {
         ciphertext,
         iv: base64ToBytes(record.iv_b64),
         wrappedKey: base64ToBytes(record.wrapped_des_key_b64),
-        recipientPrivatePem: state.encryptionPrivatePem,
+        recipientPrivatePem: privatePem,
         signerPublicPem: signerKey.public_key_pem,
       },
       [ciphertext.buffer],
@@ -755,6 +859,7 @@ async function receiveDocument(record, button) {
 
 function renderKeys() {
   keyList.replaceChildren();
+  renderPrivateKeySlots();
   if (state.keys.length === 0) {
     const empty = document.createElement("p");
     empty.className = "empty-list";
@@ -783,7 +888,12 @@ function renderKeys() {
     const subtitle = document.createElement("div");
     subtitle.className = "key-subtitle";
     subtitle.textContent = "Fingerprint: calculating…";
-    info.append(title, subtitle);
+    const dates = document.createElement("div");
+    dates.className = `key-subtitle key-dates${key.expired ? " expired" : ""}`;
+    dates.textContent = key.expired
+      ? `Created ${formatDate(key.created_at)} · expired on ${formatDate(key.expires_at)}`
+      : `Created ${formatDate(key.created_at)} · valid until ${formatDate(key.expires_at)}`;
+    info.append(title, subtitle, dates);
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "copy-button";
@@ -806,6 +916,166 @@ function renderKeys() {
         subtitle.textContent = "Fingerprint unavailable";
       });
   }
+}
+
+// One row per key version of the signed-in user, newest first. Each row takes the private key
+// files of that version, so the files of several rotations can be loaded at the same time.
+function renderPrivateKeySlots() {
+  const container = document.querySelector("#private-key-slots");
+  container.replaceChildren();
+  if (!state.user || !state.relationship) return;
+  const signing = myKeys("signing");
+  const encryption = myKeys("encryption");
+  const versions = [...new Set([...signing, ...encryption].map((key) => key.version))].sort(
+    (a, b) => b - a,
+  );
+  if (versions.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "key-slot-empty";
+    empty.textContent = "You have no keys yet. Generate keys to create your first key version.";
+    container.append(empty);
+    return;
+  }
+  versions.forEach((version, index) => {
+    const signingKey = signing.find((key) => key.version === version);
+    const encryptionKey = encryption.find((key) => key.version === version);
+    const reference = encryptionKey || signingKey;
+    const newest = index === 0;
+    const card = document.createElement("section");
+    card.className = `key-version${newest ? " newest" : ""}`;
+    card.dataset.version = String(version);
+    const heading = document.createElement("div");
+    heading.className = "key-version-heading";
+    const title = document.createElement("strong");
+    title.textContent = `Key version ${version}`;
+    const badge = document.createElement("span");
+    const dates = document.createElement("span");
+    dates.className = "key-version-dates";
+    if (newest) {
+      badge.className = `key-badge${reference.expired ? " expired" : ""}`;
+      badge.textContent = reference.expired ? "expired" : "current";
+      dates.textContent = `Created ${formatDate(reference.created_at)} · ${reference.expired ? "expired on" : "valid until"} ${formatDate(reference.expires_at)}`;
+    } else {
+      const replacement = [...signing, ...encryption].find((key) => key.version === versions[index - 1]);
+      badge.className = "key-badge old";
+      badge.textContent = "replaced";
+      dates.textContent = `Created ${formatDate(reference.created_at)} · replaced on ${formatDate(replacement.created_at)}`;
+    }
+    heading.append(title, badge, dates);
+    card.append(
+      heading,
+      keySlot(signingKey, "signing", newest),
+      keySlot(encryptionKey, "encryption", true),
+    );
+    container.append(card);
+  });
+}
+
+function keySlot(key, purpose, usable) {
+  const row = document.createElement("div");
+  row.className = "key-slot";
+  const label = document.createElement("span");
+  label.className = "key-slot-label";
+  label.textContent = purpose === "signing" ? "Signing private key" : "Decryption private key";
+  const status = document.createElement("span");
+  status.className = "key-slot-status";
+  row.append(label, status);
+  if (!key) {
+    status.textContent = "Not published";
+    return row;
+  }
+  if (!usable) {
+    status.textContent = "Not needed: new items are signed with your newest key";
+    return row;
+  }
+  const loaded = state.privateKeys.get(key.id);
+  status.classList.toggle("loaded", Boolean(loaded));
+  status.textContent = !loaded
+    ? "Not loaded"
+    : loaded.fileName
+      ? `✓ Loaded: ${loaded.fileName}`
+      : "✓ Generated in this tab";
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".pem,.key";
+  input.hidden = true;
+  input.id = `private-key-${purpose}-v${key.version}`;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "copy-button";
+  button.textContent = loaded ? "Replace file" : "Load file";
+  button.setAttribute(
+    "aria-label",
+    `Load your version ${key.version} ${purpose === "signing" ? "signing" : "decryption"} private key file`,
+  );
+  button.addEventListener("click", () => input.click());
+  input.addEventListener("change", () => {
+    if (input.files[0]) loadPrivateKeyFile(input.files[0], key);
+  });
+  row.append(button, input);
+  return row;
+}
+
+async function rsaModulus(format, pem) {
+  const key = await crypto.subtle.importKey(
+    format,
+    pemToBytes(pem),
+    { name: "RSA-OAEP", hash: "SHA-256" },
+    true,
+    [format === "pkcs8" ? "decrypt" : "encrypt"],
+  );
+  return (await crypto.subtle.exportKey("jwk", key)).n;
+}
+
+async function publicModulus(key) {
+  if (!state.modulusCache.has(key.id)) {
+    state.modulusCache.set(key.id, await rsaModulus("spki", key.public_key_pem));
+  }
+  return state.modulusCache.get(key.id);
+}
+
+function keyName(key) {
+  return `your version ${key.version} ${key.purpose === "signing" ? "signing" : "decryption"} key`;
+}
+
+// A private key file is accepted only for the published key it belongs to: both share the RSA
+// modulus n. So a file of another version, or the signing file in a decryption row, is refused.
+async function loadPrivateKeyFile(file, key) {
+  hideInlineMessage("key-message");
+  let pem;
+  let modulus;
+  try {
+    pem = await file.text();
+    modulus = await rsaModulus("pkcs8", pem);
+  } catch {
+    showInlineMessage(
+      "key-message",
+      `${file.name} is not a private key file. Choose the “${key.purpose}-private” PEM file you downloaded when generating keys.`,
+    );
+    return;
+  }
+  if ((await publicModulus(key)) !== modulus) {
+    let match = null;
+    for (const candidate of state.keys.filter((item) => item.user_id === state.user.id)) {
+      if ((await publicModulus(candidate)) === modulus) match = candidate;
+    }
+    showInlineMessage(
+      "key-message",
+      match
+        ? `${file.name} is ${keyName(match)}, not ${keyName(key)}. Load it in its own row.`
+        : `${file.name} does not belong to any of your published keys.`,
+    );
+    return;
+  }
+  state.privateKeys.set(key.id, { pem, fileName: file.name });
+  renderPrivateKeySlots();
+  showInlineMessage(
+    "key-message",
+    `${keyName(key)[0].toUpperCase()}${keyName(key).slice(1)} is loaded in this tab only.`,
+    true,
+  );
+  if (key.purpose === "encryption") retryMessageDecryption();
+  else updateChatKeyNotice();
 }
 
 async function fingerprint(pem) {
@@ -831,46 +1101,54 @@ function downloadPrivateKey(filename, pem) {
   return link;
 }
 
+// Makes two new RSA key pairs in this browser, publishes the public keys as the next version and
+// keeps the private keys in this tab. Returns the names and contents of the two private key files.
+async function createKeyVersion() {
+  const keys = await cryptoRequest("generate", {});
+  const path = `/api/relationships/${state.relationship.id}/keys`;
+  const signing = await api(path, {
+    method: "POST",
+    body: JSON.stringify({ purpose: "signing", public_key_pem: keys.signingPublicPem }),
+  });
+  state.privateKeys.set(signing.id, { pem: keys.signingPrivatePem, fileName: null });
+  let encryption;
+  try {
+    encryption = await api(path, {
+      method: "POST",
+      body: JSON.stringify({ purpose: "encryption", public_key_pem: keys.encryptionPublicPem }),
+    });
+  } catch (error) {
+    throw new Error(
+      `Signing key v${signing.version} was published, but the encryption key failed: ${error.message}. Generate keys again.`,
+    );
+  }
+  state.privateKeys.set(encryption.id, { pem: keys.encryptionPrivatePem, fileName: null });
+  await reloadKeys();
+  retryMessageDecryption();
+  const name = state.user.username;
+  return [
+    [`${name}-signing-private-v${signing.version}.pem`, keys.signingPrivatePem],
+    [`${name}-encryption-private-v${encryption.version}.pem`, keys.encryptionPrivatePem],
+  ];
+}
+
+function downloadLinks(files) {
+  const block = document.createElement("div");
+  block.className = "private-key-downloads";
+  block.append(...files.map(([filename, pem]) => downloadPrivateKey(filename, pem)));
+  return block;
+}
+
 async function generateAndPublishKeys() {
   const button = document.querySelector("#generate-keys-button");
   hideInlineMessage("key-message");
   button.disabled = true;
   button.textContent = "Generating RSA keys…";
   try {
-    const keys = await cryptoRequest("generate", {});
-    state.signingPrivatePem = keys.signingPrivatePem;
-    state.encryptionPrivatePem = keys.encryptionPrivatePem;
-
-    const path = `/api/relationships/${state.relationship.id}/keys`;
-    const publishedSigning = await api(path, {
-      method: "POST",
-      body: JSON.stringify({ purpose: "signing", public_key_pem: keys.signingPublicPem }),
-    });
-    try {
-      await api(path, {
-        method: "POST",
-        body: JSON.stringify({ purpose: "encryption", public_key_pem: keys.encryptionPublicPem }),
-      });
-    } catch (error) {
-      showInlineMessage(
-        "key-message",
-        `Signing key v${publishedSigning.version} was published, but the encryption key failed: ${error.message}. Your private keys were downloaded.`,
-      );
-      return;
-    }
-    state.keys = await api(path);
-    renderKeys();
-    retryMessageDecryption();
-    const downloads = document.createElement("div");
-    downloads.className = "private-key-downloads";
-    downloads.append(
-      downloadPrivateKey(`${state.user.username}-signing-private.pem`, keys.signingPrivatePem),
-      downloadPrivateKey(`${state.user.username}-encryption-private.pem`, keys.encryptionPrivatePem),
-    );
-    keyList.prepend(downloads);
+    keyList.prepend(downloadLinks(await createKeyVersion()));
     showInlineMessage(
       "key-message",
-      "New public keys published. Download both private-key files now. You will need them to sign and decrypt reports and messages. Protect them and keep a secure backup.",
+      "New public keys published. Download both private-key files now. You will need them to sign and decrypt reports and messages. Keep the files of older versions too: they open older items. Protect them and keep a secure backup.",
       true,
     );
   } catch (error) {
@@ -879,6 +1157,30 @@ async function generateAndPublishKeys() {
     button.disabled = false;
     button.innerHTML = "<span>Generate keys</span>";
   }
+}
+
+// Keys may be used for a limited time (90 days). When the newest key of the signed-in user has
+// expired, this dialog blocks the workspace until new keys are generated, or the user signs out.
+function checkKeyRenewal() {
+  if (!state.user || !state.relationship || renewDialog.open) return;
+  const expired = ["signing", "encryption"]
+    .map((purpose) => latestKey(state.user.id, purpose))
+    .find((key) => key?.expired);
+  if (!expired) return;
+  const days = Math.floor((Date.now() - Date.parse(expired.created_at)) / 86400000);
+  document.querySelector("#renew-title").textContent = "Time to renew your keys";
+  document.querySelector("#renew-text").textContent =
+    `Your keys (version ${expired.version}) were created on ${formatDate(expired.created_at)}, ${days} days ago. STMA keys are valid for ${keyLifetimeDays(expired)} days, so new messages and reports can no longer use them. Generate new keys to continue. Your older key files still open older messages and reports: load them under their version in the Security keys tab.`;
+  hideInlineMessage("renew-message");
+  document.querySelector("#renew-downloads").hidden = true;
+  document.querySelector("#renew-downloads").replaceChildren();
+  const generate = document.querySelector("#renew-generate");
+  generate.hidden = false;
+  generate.disabled = false;
+  generate.textContent = "Generate new keys";
+  document.querySelector("#renew-continue").hidden = true;
+  document.querySelector("#renew-sign-out").hidden = false;
+  renewDialog.showModal();
 }
 
 async function uploadDocument(file) {
@@ -890,33 +1192,36 @@ async function uploadDocument(file) {
     if (file.size > 14 * 1024 * 1024) {
       throw new Error("Please choose a report smaller than 14 MiB.");
     }
-    if (!state.signingPrivatePem) {
-      throw new Error("Load your signing private key in the Security keys tab before sending a report.");
-    }
-    const recipientKey = latestKey(counterpartFor(state.relationship).id, "encryption");
-    const signingKey = latestKey(state.user.id, "signing");
-    if (!recipientKey || !signingKey) {
-      throw new Error("Both participants need published public keys before exchanging reports.");
-    }
-    const documentBytes = await file.arrayBuffer();
-    const encrypted = await cryptoRequest(
-      "encrypt",
-      {
-        document: documentBytes,
-        signingPrivatePem: state.signingPrivatePem,
-        signingPublicPem: signingKey.public_key_pem,
-        recipientPublicPem: recipientKey.public_key_pem,
-      },
-      [documentBytes],
-    );
-    await api(`/api/relationships/${state.relationship.id}/documents`, {
-      method: "POST",
-      body: JSON.stringify({
-        filename: file.name,
-        ...encrypted,
-        recipient_key_id: recipientKey.id,
-        signing_key_id: signingKey.id,
-      }),
+    await sendWithCurrentKeys(async () => {
+      const signingPem = signingPrivatePem();
+      if (!signingPem) {
+        throw new Error("Load your signing private key in the Security keys tab before sending a report.");
+      }
+      const recipientKey = latestKey(counterpartFor(state.relationship).id, "encryption");
+      const signingKey = latestKey(state.user.id, "signing");
+      if (!recipientKey || !signingKey) {
+        throw new Error("Both participants need published public keys before exchanging reports.");
+      }
+      const documentBytes = await file.arrayBuffer();
+      const encrypted = await cryptoRequest(
+        "encrypt",
+        {
+          document: documentBytes,
+          signingPrivatePem: signingPem,
+          signingPublicPem: signingKey.public_key_pem,
+          recipientPublicPem: recipientKey.public_key_pem,
+        },
+        [documentBytes],
+      );
+      await api(`/api/relationships/${state.relationship.id}/documents`, {
+        method: "POST",
+        body: JSON.stringify({
+          filename: file.name,
+          ...encrypted,
+          recipient_key_id: recipientKey.id,
+          signing_key_id: signingKey.id,
+        }),
+      });
     });
     const documents = await api(`/api/relationships/${state.relationship.id}/documents`);
     renderDocuments(documents);
@@ -1056,11 +1361,82 @@ async function refreshAdminUsers() {
   }
 }
 
+function logTime(value) {
+  const date = new Date(value);
+  const pad = (number) => String(number).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+// IDs in paths are long UUIDs; their first 8 characters are enough to tell them apart here.
+function shortPath(path) {
+  return path.replace(/([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "$1…");
+}
+
+// The request log of the server (GET /api/admin/logs), newest first, refreshed every 5 seconds.
+async function refreshLogs() {
+  const failuresOnly = document.querySelector("#log-filter").value === "failures";
+  let entries;
+  try {
+    entries = await api(`/api/admin/logs?limit=100${failuresOnly ? "&failures_only=true" : ""}`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      await stopWorkspace();
+    } else {
+      showInlineMessage("logs-message", error.message);
+    }
+    return;
+  }
+  hideInlineMessage("logs-message");
+  const view = `${failuresOnly}|${entries.map((entry) => entry.id).join(",")}`;
+  if (view === state.logsRendered) return;
+  state.logsRendered = view;
+  const rows = document.querySelector("#log-rows");
+  rows.replaceChildren();
+  if (entries.length === 0) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 6;
+    cell.className = "log-empty";
+    cell.textContent = failuresOnly ? "No refused requests." : "No requests recorded yet.";
+    row.append(cell);
+    rows.append(row);
+    return;
+  }
+  for (const entry of entries) {
+    const row = document.createElement("tr");
+    const account = entry.username
+      ? `${entry.username}${entry.role ? ` (${entry.role})` : ""}`
+      : "–";
+    const values = [
+      logTime(entry.created_at),
+      account,
+      entry.client_ip || "–",
+      `${entry.method} ${shortPath(entry.path)}`,
+      String(entry.status_code),
+      String(entry.duration_ms),
+    ];
+    values.forEach((value, index) => {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      if (index === 3) {
+        cell.className = "log-request";
+        cell.title = `${entry.method} ${entry.path}`;
+      }
+      if (index === 4) {
+        const kind = entry.status_code >= 500 ? "error" : entry.status_code >= 400 ? "refused" : "ok";
+        cell.className = `log-status ${kind}`;
+      }
+      row.append(cell);
+    });
+    rows.append(row);
+  }
+}
+
 async function refreshAdminDashboard() {
   const button = document.querySelector("#refresh-admin-data");
   button.disabled = true;
   try {
-    await Promise.all([refreshAdminUsers(), refreshHealth()]);
+    await Promise.all([refreshAdminUsers(), refreshHealth(), refreshLogs()]);
   } finally {
     button.disabled = false;
   }
@@ -1081,11 +1457,12 @@ chatForm.addEventListener("submit", async (event) => {
   button.disabled = true;
   const relationshipId = state.relationship.id;
   try {
-    const sealed = await sealMessage(text);
-    const created = await api(`/api/relationships/${relationshipId}/messages`, {
-      method: "POST",
-      body: JSON.stringify(sealed),
-    });
+    const created = await sendWithCurrentKeys(async () =>
+      api(`/api/relationships/${relationshipId}/messages`, {
+        method: "POST",
+        body: JSON.stringify(await sealMessage(text)),
+      }),
+    );
     // The sender already knows the text, so their new message needs no decryption.
     state.messageText.set(created.id, { text });
     chatInput.value = "";
@@ -1111,6 +1488,46 @@ documentInput.addEventListener("change", () => {
 
 document.querySelector("#generate-keys-button").addEventListener("click", generateAndPublishKeys);
 document.querySelector("#refresh-admin-data").addEventListener("click", refreshAdminDashboard);
+document.querySelector("#log-filter").addEventListener("change", refreshLogs);
+
+// The renewal dialog cannot be dismissed with Escape: new keys or sign out. Chrome closes a
+// dialog on Escape anyway when the user has not clicked recently, so while the keys are still
+// expired a closed dialog opens again at once.
+renewDialog.addEventListener("cancel", (event) => event.preventDefault());
+renewDialog.addEventListener("close", () => setTimeout(checkKeyRenewal, 0));
+document.querySelector("#renew-generate").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  button.textContent = "Generating RSA keys…";
+  hideInlineMessage("renew-message");
+  try {
+    const files = await createKeyVersion();
+    const version = latestKey(state.user.id, "encryption").version;
+    document.querySelector("#renew-title").textContent = `New keys published: version ${version}`;
+    document.querySelector("#renew-text").textContent =
+      "Download both private key files now and keep them with your older ones. You need the newest files to send and to read new items, and the older files to read older items.";
+    const downloads = document.querySelector("#renew-downloads");
+    downloads.replaceChildren(...downloadLinks(files).children);
+    downloads.hidden = false;
+    // The same files stay offered in the Security keys tab, in case the dialog is closed early.
+    keyList.prepend(downloadLinks(files));
+    button.hidden = true;
+    document.querySelector("#renew-sign-out").hidden = true;
+    document.querySelector("#renew-continue").hidden = false;
+  } catch (error) {
+    showInlineMessage("renew-message", error.message);
+    button.disabled = false;
+    button.textContent = "Generate new keys";
+  }
+});
+document.querySelector("#renew-continue").addEventListener("click", () => {
+  renewDialog.close();
+  updateChatKeyNotice();
+});
+document.querySelector("#renew-sign-out").addEventListener("click", () => {
+  renewDialog.close();
+  logoutButton.click();
+});
 
 addStudentForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -1168,30 +1585,6 @@ document.querySelector("#disown-student").addEventListener("click", async (event
     showInlineMessage("chat-message", error.message);
   } finally {
     button.disabled = false;
-  }
-});
-
-document.querySelector("#signing-private-key").addEventListener("change", async (event) => {
-  const file = event.target.files[0];
-  if (!file) return;
-  try {
-    state.signingPrivatePem = await file.text();
-    showInlineMessage("key-message", "Signing private key loaded in this tab only.", true);
-    updateChatKeyNotice();
-  } catch {
-    showInlineMessage("key-message", "Could not read the selected signing key file.");
-  }
-});
-
-document.querySelector("#encryption-private-key").addEventListener("change", async (event) => {
-  const file = event.target.files[0];
-  if (!file) return;
-  try {
-    state.encryptionPrivatePem = await file.text();
-    showInlineMessage("key-message", "Decryption private key loaded in this tab only.", true);
-    retryMessageDecryption();
-  } catch {
-    showInlineMessage("key-message", "Could not read the selected decryption key file.");
   }
 });
 

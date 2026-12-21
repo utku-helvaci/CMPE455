@@ -31,7 +31,7 @@ There is one server and many browsers. All encryption happens in the browser; th
 | --- | --- | --- |
 | Student | Chat with their teacher, send and receive reports, create their own keys | See any conversation they are not part of |
 | Evaluator (teacher) | Add a student by School ID, chat, send and receive reports, end a relationship | See another teacher's students |
-| Sysadmin | See server health counts, give new accounts a role, delete accounts | Open any chat or document. The server answers 404 if they try |
+| Sysadmin | See server health counts and the request log, give new accounts a role, delete accounts | Open any chat or document. The server answers 404 if they try |
 
 A new account starts with the role `pending` and cannot log in until the Sysadmin makes it a student or an evaluator.
 
@@ -68,11 +68,11 @@ Chat uses the same protection as reports. The one difference is that each messag
 
 ## The database
 
-The database has six tables, all defined in one file: `stma/models.py`. Each Python class in that file is one table.
+The database has seven tables, all defined in one file: `stma/models.py`. Each Python class in that file is one table.
 
-Two terms you need: a **primary key** (PK) is the unique ID of a row. A **foreign key** (FK) is a column that holds the ID of a row in another table; this is how tables are linked. Every `id` here is a random UUID string.
+Two terms you need: a **primary key** (PK) is the unique ID of a row. A **foreign key** (FK) is a column that holds the ID of a row in another table; this is how tables are linked. Every `id` here is a random UUID string, except in `request_logs`, where it is a counter that gives the order of the log.
 
-### The six tables
+### The seven tables
 
 | Table | One row is | Important columns |
 | --- | --- | --- |
@@ -82,10 +82,11 @@ Two terms you need: a **primary key** (PK) is the unique ID of a row. A **foreig
 | `public_keys` | One published RSA public key | `user_id` (FK to users), `purpose` (signing or encryption), `version`, `public_key_pem` |
 | `chat_messages` | One encrypted chat message | `relationship_id` (FK), `sender_id` (FK to users), `ciphertext`, `iv`, `wrapped_des_key`, `sender_wrapped_des_key`, `recipient_key_id`, `sender_key_id` and `signing_key_id` (FKs to public\_keys), `created_at` |
 | `documents` | One uploaded encrypted report | `relationship_id` (FK), `sender_id` (FK to users), `filename`, `storage_name`, `iv`, `wrapped_des_key`, `recipient_key_id` (FK to public\_keys), `signing_key_id` (FK to public\_keys) |
+| `request_logs` | One API request that changed something or was refused, for the Sysadmin | `created_at`, `client_ip`, `username`, `role`, `method`, `path`, `status_code`, `duration_ms`. No foreign key: the username is kept as text, so the entry stays after the account is deleted |
 
 ### How they relate
 
-![Entity-relationship diagram of the six tables and their foreign keys](diagrams/03-database-er.png)
+![Entity-relationship diagram of the seven tables and their foreign keys](diagrams/03-database-er.png)
 
 Read the diagram like this: every line is one foreign key, and the label is the column that holds it. Two bars mean "exactly one", the three-pronged end means "many".
 
@@ -286,7 +287,8 @@ What actually runs in the browser:
 | What went wrong | What the user sees |
 | --- | --- |
 | No private key loaded | Asked to load the decryption key in the Security keys tab |
-| Wrong private key, for example the signing file instead of the encryption file | "This report cannot be decrypted with the loaded decryption private key" |
+| The key file of the version the report needs is not loaded | "This report was encrypted for your encryption key v1. Load that version's decryption key file…" |
+| Wrong file, for example the signing file in the decryption row | Refused when it is loaded: "… is your version 1 signing key, not your version 1 decryption key" |
 | File was changed on the server or on the way | Decryption or signature verification fails |
 | Signed by a different key than the sender's published one | "Signature verification failed" |
 
@@ -311,9 +313,9 @@ Keys are created in the browser when the user clicks **Generate keys** in the Se
 
 1. The browser creates two RSA key pairs of 3072 bits: one for signing, one for encryption (`generateKeys` in `document-crypto.js`).
 2. It uploads the two **public** keys to the server (`publish_key` in `main.py`).
-3. It offers the two **private** keys as download links: `<username>-signing-private.pem` and `<username>-encryption-private.pem`.
+3. It offers the two **private** keys as download links: `<username>-signing-private-v1.pem` and `<username>-encryption-private-v1.pem` (the number is the key version).
 
-The private keys stay in the browser's memory only while that tab is open. After logging in again, the user must load the two `.pem` files with the file pickers in the Security keys tab. Until then, chat messages cannot be read or sent.
+The private keys stay in the browser's memory only while that tab is open. After logging in again, the user must load the `.pem` files in the Security keys tab. The tab has one row per key version, newest first: the newest version's two files are needed to send, and older versions' decryption files can be loaded at the same time to read older items. A file is accepted only in the row of the key it belongs to: the page compares its RSA modulus n with the published public key. Until the files are loaded, chat messages cannot be read or sent.
 
 ### Key rotation ("RSA keys are periodically updated")
 
@@ -329,7 +331,9 @@ Why keep old versions? A report sent in October was locked with the v1 key. To o
 
 Why rotate at all? If a private key is stolen, the thief can only open reports and messages that were locked with that one version. Those sent after the rotation use a different key.
 
-The project's policy is rotation every 90 days. The policy is written in the README; the app does not force it or remind the user. Section 9 covers how to say this.
+Rotation is compulsory every 90 days. Every key listing carries `expires_at` and `expired`, computed by the server. The server stores a new message or report only if every key it names is the newest version of its owner and younger than 90 days (`require_current_key` in `main.py`); otherwise it answers 409 and explains why. When a user's own keys have expired, the page opens a dialog that blocks the workspace until they generate new keys or sign out (`checkKeyRenewal` in `workspace.js`). Their partner's page says that it cannot send until then.
+
+Why not let the server renew keys by itself while the user is away? To make a key pair the server would have to see the private key. Then the server, its administrator, or anyone who copies its database could read the user's items and sign in their name, which is exactly what end-to-end encryption is meant to prevent. So new keys are made in the user's browser, at their next sign-in.
 
 ### Fingerprints
 
@@ -394,7 +398,8 @@ The project is small: seven Python files for the server and three JavaScript fil
 | key versions (rotation) | `stma/main.py` | `publish_key` |
 | that files are stored encrypted | `stma/main.py` | `upload_document`, where it writes `ciphertext` to `storage_path` |
 | that the Sysadmin cannot read chats | `stma/main.py` | `require_participant`, used by `list_messages` and `list_documents` |
-| the Sysadmin monitoring | `stma/main.py` | `admin_health` |
+| the Sysadmin monitoring | `stma/main.py` | `admin_health`, `admin_logs`, and the `record_request` middleware that writes the request log |
+| that keys must be renewed every 90 days | `stma/main.py` | `require_current_key`; in the browser `checkKeyRenewal` in `workspace.js` |
 | password hashing | `stma/security.py` | `hash_password` |
 | login | `stma/main.py` | `login` and `current_user` |
 | chat | `stma/main.py` | `send_message`, `list_messages`; in the browser `sealMessage`, `decryptMessages` and `refreshMessages` in `workspace.js` |
@@ -430,8 +435,8 @@ Know these before the defense. An honest, prepared answer is much better than be
 
 | The description says | The project does | A good answer if asked |
 | --- | --- | --- |
-| RSA keys are **periodically** updated | Rotation is manual. The user clicks Generate keys; versions are tracked; the 90-day policy is only written down | "Rotation is supported and versioned, and old reports stay readable. The schedule is a policy, the app does not enforce it yet. A reminder when a key is older than 90 days would be the next step." |
-| Sysadmin tracks **performance** and monitors **traffic**, with a dashboard or log view | The dashboard shows four numbers: service status, user accounts, active relationships, stored documents. No performance, traffic or log view | "Monitoring is basic health counts. Request logs exist in the server and Nginx containers but are not shown in the dashboard." |
+| RSA keys are **periodically** updated | Keys expire after 90 days. The server refuses expired and replaced keys, and the page makes the user generate new ones | "Rotation is compulsory: after 90 days nothing new can be sent with the old keys, and the user is asked for new ones. Old reports stay readable with the old files." |
+| Sysadmin tracks **performance** and monitors **traffic**, with a dashboard or log view | The dashboard shows four health numbers and the request log: every change and refused request, with time, account, client IP, path, status and duration in milliseconds | "The log shows who did what and what the server refused. Successful reads are left out because the clients repeat them every few seconds; there are no charts." |
 | Sysadmin is responsible **strictly** for monitoring | The Sysadmin also assigns roles to new accounts and can delete accounts | "Someone has to approve accounts, so we gave that to the Sysadmin. They still cannot see content." |
 | Student uploads a **Training Report**, evaluator uploads an **Evaluation Report** | Either side can send any file. There is no document type and no rule about who sends what | "The app treats both as reports. The sender's role tells you which one it is." |
 | Signatures stop a teacher **claiming they never received** a report | The signature proves who sent it and that it is unchanged. Nothing proves the receiver opened it. The server only records that it was stored | "We prove origin and integrity. Proof of receipt would need the receiver to sign an acknowledgement." |
@@ -489,15 +494,17 @@ Cover the answer, say yours out loud, then compare. Short and correct beats long
 
 ### Keys and rotation
 
-**How are keys rotated?** The user clicks Generate keys. The new public keys get the next version number. Old public keys stay in the database.
+**How are keys rotated?** The user clicks Generate keys, or the app makes them when their keys are 90 days old. The new public keys get the next version number. Old public keys stay in the database. From then on the server accepts only the newest version for new items.
 
-**After rotation, can old reports still be opened?** Yes, if the user kept the old private key file. Each document records which key version locked it.
+**Why can't the server make new keys while the user is logged off?** It would then know the private keys, so it could read and sign as the user. Keys are made only in the user's browser.
+
+**After rotation, can old reports still be opened?** Yes, if the user kept the old private key file. Each document records which key version locked it, and the Security keys tab takes the files of several versions at once.
 
 **How does a user know the public key really belongs to their partner?** By comparing the SHA-256 fingerprint shown in the app with their partner through another channel.
 
 ### Database
 
-**How many tables and what are they?** Six: users, login\_sessions, relationships, public\_keys, chat\_messages, documents.
+**How many tables and what are they?** Seven: users, login\_sessions, relationships, public\_keys, chat\_messages, documents, request\_logs.
 
 **How is a student linked to an evaluator?** Through a row in `relationships` with `student_id` and `evaluator_id`, both foreign keys to `users`.
 
@@ -511,7 +518,7 @@ Cover the answer, say yours out loud, then compare. Short and correct beats long
 
 **Where are the two computers?** The server runs on one computer in Docker. Students and evaluators use browsers on other computers on the same network.
 
-**What does the Sysadmin do?** Sees health counts, assigns roles to new accounts and deletes accounts. Cannot open chats or documents.
+**What does the Sysadmin do?** Sees health counts and the request log, assigns roles to new accounts and deletes accounts. Cannot open chats or documents.
 
 **How does chat work?** The browser signs and encrypts each message like a report and uploads only the ciphertext. Each browser asks the server for new messages every 3 seconds and decrypts them with its own private key.
 
@@ -528,21 +535,21 @@ Run through this whole list at least once before the defense, on the same comput
 - [ ] A Sysadmin account exists and you know its password
 - [ ] One student and one evaluator account exist and have their roles assigned
 - [ ] The evaluator has added the student by School ID
-- [ ] Both have generated keys and you know where the four `.pem` files are saved
+- [ ] Both have generated keys and you know where the `.pem` files are saved (their names end in the key version, for example `-v1.pem`)
 - [ ] A small sample report file is ready on the student's computer
 
 ### The demo, in order
 
 - [ ] Log in as the student on one computer and as the evaluator on the other
 - [ ] Point at the chat: messages show "Encrypted message" and a note asks for the key files
-- [ ] On both sides, load the two private key files in the Security keys tab; the messages open and show "✓ Verified"
+- [ ] On both sides, load the two private key files in the row of their version in the Security keys tab; the messages open and show "✓ Verified"
 - [ ] Send a chat message each way and show it arriving
 - [ ] Student sends the report; show "Report encrypted, signed, and uploaded successfully"
 - [ ] Evaluator clicks Verify & download; show "Signature verified" and open the file
 - [ ] Evaluator sends an evaluation report back; student verifies and downloads it
-- [ ] Show a failure: load the signing key file in the decryption slot and try to download. The app refuses with a clear message
-- [ ] Show rotation: click Generate keys again and point at the version number going from v1 to v2
-- [ ] Log in as Sysadmin and show the health counts, and that there is no way to open a conversation
+- [ ] Show a failure: load the signing key file in the decryption row. The app refuses it at once and says which key the file is
+- [ ] Show rotation: click Generate keys again and point at the new version row; load the old decryption file in the version 1 row and show that old and new messages open together
+- [ ] Log in as Sysadmin and show the health counts, the request log (switch it to Refused requests only), and that there is no way to open a conversation
 
 ### If asked to prove the files are encrypted
 

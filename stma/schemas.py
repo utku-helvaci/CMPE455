@@ -79,6 +79,10 @@ class PublicKeyView(BaseModel):
     version: int
     public_key_pem: str
     created_at: datetime
+    # Keys must be replaced after the key lifetime (90 days by default). The server decides,
+    # so a client with a wrong clock still sees the same answer as the server.
+    expires_at: datetime
+    expired: bool
 
 
 class MessageCreate(BaseModel):
@@ -128,3 +132,17 @@ class DocumentView(BaseModel):
     signing_key_id: str
     ciphertext_b64: str
     created_at: datetime
+
+
+class RequestLogView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    created_at: datetime
+    client_ip: str | None
+    username: str | None
+    role: str | None
+    method: str
+    path: str
+    status_code: int
+    duration_ms: int

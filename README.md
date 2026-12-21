@@ -6,7 +6,7 @@ An animated walkthrough of the encryption, the Docker setup, the database tables
 
 ## Current implementation
 
-- A responsive sign-in page and role-aware workspace are served at `/`. Students and evaluators can use assigned conversations, exchange signed DES-encrypted chat messages, manage RSA public keys, and send/receive signed DES-encrypted reports. Sysadmins see operational health counts only.
+- A responsive sign-in page and role-aware workspace are served at `/`. Students and evaluators can use assigned conversations, exchange signed DES-encrypted chat messages, manage RSA public keys, and send/receive signed DES-encrypted reports. Sysadmins see operational health counts and the request log, never content.
 - Students and teachers can register with their name, surname, school ID, and password. New accounts remain pending until a Sysadmin assigns the student or evaluator role from the admin workspace; pending users cannot sign in. Existing account roles are preserved. Student and evaluator school IDs are also their login names; Sysadmins can use a separate username.
 - Teachers add students by entering the exact school ID, without browsing a directory. Teachers can end a relationship; this removes active access but retains the old messages and encrypted files. Re-adding the same student restores that relationship and its history.
 - The conversation list refreshes every five seconds, so a relationship that a teacher adds or ends appears on the student's screen without signing in again.
@@ -21,7 +21,10 @@ An animated walkthrough of the encryption, the Docker setup, the database tables
 - The recipient verifies the signature after decryption. A failed decryption or signature check is an error, not a successful receipt.
 - Clients can generate 3072-bit RSA key pairs with `stma.crypto.generate_rsa_key_pair()`. Publish only the public key, keep private keys on the client computer, and restrict local access to their files.
 - Chat messages use the same scheme as reports, so they are end-to-end encrypted: each message is signed and encrypted in the browser with a fresh DES key, and that key is wrapped with RSA twice, once for the recipient and once for the sender, so both can read the conversation later. The database stores only ciphertext. The workspace checks for new messages every three seconds; reading and sending them needs the private key files loaded in the **Security keys** tab, and decrypted text is kept only in that browser tab's memory until sign-out.
+- The **Security keys** tab has one row per key version, newest first. Users load the newest version's files to send, and older versions' decryption files at the same time to read items that were encrypted for them. A file is accepted only in the row of the key it belongs to (the page compares the RSA modulus with the published public key).
+- Keys are valid for 90 days (`STMA_KEY_MAX_AGE_DAYS`). The server stores a new message or report only if every key it names is its owner's newest version and has not expired; otherwise it answers 409. A user whose keys have expired gets a dialog that blocks the workspace until they generate new keys or sign out. Keys are always generated in the browser: a server that made them would see the private keys.
 - Sysadmin health endpoints expose service counts, not chat or document contents. Database administrators can still access database records; restrict database credentials accordingly.
+- Every API request that changes something or is refused is written to the `request_logs` table: time, client IP, account, method, path, status and duration. Successful reads are not logged, because clients repeat them every few seconds; message text, report contents, keys and passwords never are. The newest 10,000 entries are kept. Sysadmins read the log on their dashboard (**Server requests**) or with `GET /api/admin/logs`.
 
 DES is used because the course assignment requires it. DES has a short effective key and is not appropriate for real sensitive documents.
 
@@ -173,9 +176,9 @@ docker compose --env-file .env.docker exec app od -c -N 64 /app/storage/<stored 
 6. The sender signs and encrypts the report locally, wraps the DES key for the recipient, then sends the ciphertext and key references to `POST /api/relationships/{id}/documents`.
 7. The recipient downloads the encrypted package from `GET /api/relationships/{id}/documents`, unwraps the DES key locally, decrypts the report, and verifies its signature with the sender's signing public key.
 8. Participants exchange chat messages through the relationship's `/messages` endpoints. Like a report, each message is signed and encrypted in the sender's browser; its DES key is wrapped for the recipient and for the sender, and each participant decrypts it and verifies the signature with their own keys.
-9. A Sysadmin checks `GET /api/admin/health`.
+9. A Sysadmin checks `GET /api/admin/health` and the request log, `GET /api/admin/logs`.
 
-The workspace provides SHA-256 public-key fingerprints for users to compare through a trusted channel. Participants manually rotate their RSA keys every 90 days. Each newly published key gets a higher version, and older public-key versions remain available so archived exchanges can identify the corresponding recipient private key. The server does not enforce the schedule or revoke compromised keys. Key backup and compromise/revocation procedures remain manual.
+The workspace provides SHA-256 public-key fingerprints for users to compare through a trusted channel. RSA keys must be rotated every 90 days: the server refuses expired keys and keys that a newer version has replaced, and the workspace asks for new keys when they expire. Users can also rotate earlier with **Generate keys**. Each newly published key gets a higher version, and older public-key versions remain available so archived exchanges can identify the corresponding recipient private key. The server does not revoke compromised keys. Key backup and compromise/revocation procedures remain manual.
 
 ## Report
 

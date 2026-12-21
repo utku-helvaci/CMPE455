@@ -231,7 +231,7 @@ input[type=range]{width:100%;accent-color:var(--mag);min-height:44px}
   .dkfacts{grid-template-columns:minmax(0,1fr)}
 }
 /* database */
-.dbg{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"ls us rel" "pk cm doc" "key key vol";gap:46px 78px;margin-top:24px}
+.dbg{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"ls us rel" "pk cm doc" "log key vol";gap:46px 78px;margin-top:24px}
 .tb{position:relative;z-index:2;align-self:start;background:var(--card);border-radius:12px;padding:10px 12px 12px;box-shadow:0 0 0 1.5px var(--e);font-size:14px;transition:box-shadow .3s}
 .tb.vol{box-shadow:0 0 0 1.5px var(--brown);border-style:dashed}
 .tb h3{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:16px}
@@ -258,10 +258,10 @@ input[type=range]{width:100%;accent-color:var(--mag);min-height:44px}
 .dblinks text{fill:var(--muted);font:600 11px Overpass,system-ui,sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
 .dblinks text.on{fill:var(--mag)}
 @media (max-width:1000px){
-  .dbg{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"us ls" "rel pk" "cm doc" "key vol";gap:22px}
+  .dbg{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"us ls" "rel pk" "cm doc" "log vol" "key key";gap:22px}
   .dblinks{display:none}
 }
-@media (max-width:640px){.dbg{grid-template-columns:minmax(0,1fr);grid-template-areas:"us" "ls" "rel" "pk" "cm" "doc" "vol" "key"}}
+@media (max-width:640px){.dbg{grid-template-columns:minmax(0,1fr);grid-template-areas:"us" "ls" "rel" "pk" "cm" "doc" "vol" "log" "key"}}
 @media (max-width:480px){#r-role button{padding:0 11px}}
 
 /* roles */
@@ -425,7 +425,7 @@ footer p+p{margin-top:8px}
 <section class="band keysband" id="keys" aria-labelledby="keys-title">
   <div class="wrap">
     <h2 id="keys-title" data-t="k-h">S signs, E locks, and every rotation adds a version</h2>
-    <p class="lede" style="margin-top:12px" data-t="k-l">Generate keys creates two 3072-bit RSA pairs at once, an S pair and an E pair. The public halves go to the server, which numbers them v1, v2 … per person and purpose and keeps the old ones when keys are rotated. Every message and report records the exact key versions it used.</p>
+    <p class="lede" style="margin-top:12px" data-t="k-l">Generate keys creates two 3072-bit RSA pairs at once, an S pair and an E pair. The public halves go to the server, which numbers them v1, v2 … per person and purpose and keeps the old ones when keys are rotated. Every message and report records the exact key versions it used. Keys are valid for 90 days: after that the server refuses them for new items, and the owner's page asks for new keys before it lets them continue.</p>
     <div class="kgrid">
       <div class="kside"><h3 data-t="student-b">Student's browser</h3><div class="ring" id="ring-student"></div><p class="old" id="old-student"></p></div>
       <div class="kserver"><h3 data-t="k-srv">Server: table public_keys</h3><table class="ktable"><tbody id="ktable"></tbody></table></div>
@@ -440,7 +440,7 @@ footer p+p{margin-top:8px}
     <ol class="msgs" id="msgs"></ol>
     <div class="facts">
       <div><h3 data-t="g1h">Two pairs, two jobs</h3><p data-t="g1">S proves who wrote something; E keeps it secret. Keeping them apart means each key does one job: someone who steals an E private key can read, but still cannot sign as its owner.</p></div>
-      <div><h3 data-t="g2h">What rotation protects</h3><p data-t="g2">A stolen private E key opens only the items locked for its version. Items sent after a rotation use the new keys. Old public keys stay on the server, so old signatures can still be checked and old items still say which private key file they need.</p></div>
+      <div><h3 data-t="g2h">What rotation protects</h3><p data-t="g2">A stolen private E key opens only the items locked for its version. Items sent after a rotation use the new keys. Old public keys stay on the server, so old signatures can still be checked and old items still say which private key file they need. The Security keys tab takes the files of several versions side by side, one row per version.</p></div>
       <div><h3 data-t="g3h">Where private keys live</h3><p data-t="g3">As PKCS#8 .pem files on the owner's computer, downloaded when they are made, and in the browser tab's memory until sign-out. They are never uploaded. Partners compare SHA-256 fingerprints of the public keys, for example by phone, to rule out a swapped key.</p></div>
     </div>
   </div>
@@ -493,8 +493,8 @@ footer p+p{margin-top:8px}
 
 <section class="band" id="db" aria-labelledby="db-title">
   <div class="wrap">
-    <h2 id="db-title" data-t="db-h">Six tables hold everything, and none of it can be read</h2>
-    <p class="lede" style="margin-top:12px" data-t="db-l">The db container keeps the six tables of stma/models.py. Each line below is a foreign key: a column that holds the ID of a row in another table. Report files are not in the database; they sit in the stma_documents volume, and their row only names the file. Press an action to see which rows STMA writes.</p>
+    <h2 id="db-title" data-t="db-h">Seven tables hold everything, and none of it can be read</h2>
+    <p class="lede" style="margin-top:12px" data-t="db-l">The db container keeps the seven tables of stma/models.py. Each line below is a foreign key: a column that holds the ID of a row in another table. Report files are not in the database; they sit in the stma_documents volume, and their row only names the file. Press an action to see which rows STMA writes.</p>
     <div class="dkctl" id="db-ctl">
       <button type="button" data-act="signup" data-t="db-a1">A student registers and signs in</button>
       <button type="button" data-act="pair" data-t="db-a2">The teacher adds the student</button>
@@ -512,7 +512,8 @@ footer p+p{margin-top:8px}
       <article class="tb" id="tb-chat_messages" style="grid-area:cm"></article>
       <article class="tb" id="tb-documents" style="grid-area:doc"></article>
       <article class="tb vol" id="tb-volume" style="grid-area:vol"></article>
-      <p class="dbkey" style="grid-area:key" data-t="db-key"><b>PK</b> primary key, the row's own random ID · <b>FK</b> foreign key, the ID of a row elsewhere · <b>unique</b> no two rows may share it</p>
+      <article class="tb" id="tb-request_logs" style="grid-area:log"></article>
+      <p class="dbkey" style="grid-area:key" data-t="db-key"><b>PK</b> primary key, the row's own ID, random except in the log · <b>FK</b> foreign key, the ID of a row elsewhere · <b>unique</b> no two rows may share it</p>
       <svg class="links dblinks" id="db-links" aria-hidden="true"></svg>
     </div>
     <p class="dklog" id="db-log" aria-live="polite"></p>
@@ -742,7 +743,7 @@ const TR = {
   "f3h": "Base64 neden daha büyük",
   "f3": "JSON metin taşır; bu yüzden her 3 bayt, 4 base64 karakteri olarak yol alır. Üstüne HTTP başlıkları ve TLS kaydı başına yaklaşık 22 bayt eklenir. Veritabanında ve diskte parçalar yeniden ham bayt olarak saklanır.",
   "k-h": "S imzalar, E kilitler, her yenileme bir sürüm ekler",
-  "k-l": "“Generate keys” (anahtar üret) düğmesi aynı anda 3072 bitlik iki RSA çifti oluşturur: bir S çifti ve bir E çifti. Açık yarılar sunucuya gider; sunucu onları kişi ve amaç başına v1, v2 … diye numaralar ve yenileme sırasında eskileri silmez. Her mesaj ve rapor, tam olarak hangi anahtar sürümlerini kullandığını kaydeder.",
+  "k-l": "“Generate keys” (anahtar üret) düğmesi aynı anda 3072 bitlik iki RSA çifti oluşturur: bir S çifti ve bir E çifti. Açık yarılar sunucuya gider; sunucu onları kişi ve amaç başına v1, v2 … diye numaralar ve yenileme sırasında eskileri silmez. Her mesaj ve rapor, tam olarak hangi anahtar sürümlerini kullandığını kaydeder. Anahtarlar 90 gün geçerlidir: sonra sunucu onları yeni öğeler için reddeder ve sahibinin sayfası devam etmeden önce yeni anahtar ister.",
   "k-srv": "Sunucu: public_keys tablosu",
   "k-send": "Öğrenci mesaj gönderir",
   "k-rt": "Öğretmenin anahtarlarını yenile",
@@ -751,7 +752,7 @@ const TR = {
   "g1h": "İki çift, iki görev",
   "g1": "S bir şeyi kimin yazdığını kanıtlar; E onu gizli tutar. Ayrı olmaları, her anahtarın tek bir iş yapması demektir: bir özel E anahtarını çalan kişi okuyabilir, ama sahibinin adına imza atamaz.",
   "g2h": "Yenileme neyi korur",
-  "g2": "Çalınan bir özel E anahtarı yalnızca kendi sürümü için kilitlenmiş öğeleri açar. Yenilemeden sonra gönderilenler yeni anahtarları kullanır. Eski açık anahtarlar sunucuda kalır; böylece eski imzalar hâlâ doğrulanabilir ve eski öğeler hangi özel anahtar dosyasını istediklerini söyleyebilir.",
+  "g2": "Çalınan bir özel E anahtarı yalnızca kendi sürümü için kilitlenmiş öğeleri açar. Yenilemeden sonra gönderilenler yeni anahtarları kullanır. Eski açık anahtarlar sunucuda kalır; böylece eski imzalar hâlâ doğrulanabilir ve eski öğeler hangi özel anahtar dosyasını istediklerini söyleyebilir. Security keys sekmesi birkaç sürümün dosyasını yan yana alır, her sürüm için bir satır.",
   "g3h": "Özel anahtarlar nerede durur",
   "g3": "Sahibinin bilgisayarında, üretildiklerinde indirilen PKCS#8 .pem dosyaları olarak ve oturum kapanana kadar tarayıcı sekmesinin belleğinde. Hiçbir zaman sunucuya yüklenmezler. Taraflar, araya başka bir anahtar konmadığından emin olmak için açık anahtarların SHA-256 parmak izlerini örneğin telefonda karşılaştırır.",
   "d-h": "Üç konteyner, dışarıya tek kapı",
@@ -783,8 +784,8 @@ const TR = {
   "h2t": "İki adlandırılmış volume, konteynerler yeniden oluşturulsa bile veritabanını ve rapor dosyalarını korur. docker compose down onlara dokunmaz; down -v kalıcı olarak siler. .env.docker ve deploy/certs/ca.key dosyalarını güvende ve Git'in dışında tutun.",
   "h3h": "Neler kapalı",
   "h3t": "app:8000 ve db:5432 dışarıya açılmaz; bu yüzden diğer bilgisayarlar onlara ulaşamaz. HeidiSQL yalnızca expose.sh ile girer: sunucunun kendisinde 127.0.0.1'e bağlı, geçici bir aktarıcı.",
-  "db-h": "Her şey altı tabloda, ama hiçbiri okunamaz",
-  "db-l": "db konteyneri, stma/models.py dosyasındaki altı tabloyu tutar. Aşağıdaki her çizgi bir yabancı anahtardır (foreign key): başka bir tablodaki bir satırın ID'sini tutan bir sütun. Rapor dosyaları veritabanında değildir; stma_documents volume'unda durur ve satırları yalnızca dosyanın adını tutar. STMA'nın hangi satırları yazdığını görmek için bir işleme basın.",
+  "db-h": "Her şey yedi tabloda, ama hiçbiri okunamaz",
+  "db-l": "db konteyneri, stma/models.py dosyasındaki yedi tabloyu tutar. Aşağıdaki her çizgi bir yabancı anahtardır (foreign key): başka bir tablodaki bir satırın ID'sini tutan bir sütun. Rapor dosyaları veritabanında değildir; stma_documents volume'unda durur ve satırları yalnızca dosyanın adını tutar. STMA'nın hangi satırları yazdığını görmek için bir işleme basın.",
   "db-a1": "Öğrenci kayıt olur ve oturum açar",
   "db-a2": "Öğretmen öğrenciyi ekler",
   "db-a3": "İkisi de anahtar üretir",
@@ -792,7 +793,7 @@ const TR = {
   "db-a5": "Öğrenci rapor gönderir",
   "db-a6": "Öğretmen anahtarlarını yeniler",
   "db-steal": "Çalınmış bir kopyanın ne gösterdiğini göster",
-  "db-key": "<b>PK</b> birincil anahtar, satırın kendi rastgele ID'si · <b>FK</b> yabancı anahtar, başka bir satırın ID'si · <b>unique</b> iki satır aynı değeri paylaşamaz",
+  "db-key": "<b>PK</b> birincil anahtar, satırın kendi ID'si, kayıt tablosu dışında rastgele · <b>FK</b> yabancı anahtar, başka bir satırın ID'si · <b>unique</b> iki satır aynı değeri paylaşamaz",
   "db-f1h": "Çalınmış bir kopya ne verir",
   "db-f1": "Adlar, okul numaraları, kimin kiminle ne zaman yazıştığı, dosya adları ve boyutları, açık anahtarlar. Tek bir mesaj ya da rapor, DES anahtarı, özel anahtar, parola veya giriş belirteci vermez.",
   "db-f2h": "Eski anahtarlar neden kalır",
@@ -915,8 +916,8 @@ function info(id, p) {
          parts: [["json", 1]], label: t("TLS records", "TLS kayıtları"), cls: "tls"};
     case "unwrap": return failing
       ? {t: t("Wrong key: the teacher loaded E v2", "Yanlış anahtar: öğretmen E v2'yi yükledi"),
-         h: t(`The teacher rotated keys and loaded only the new ${key("E", 2)} file, but this ${m ? "message" : "report"} was locked for ${Epriv}. RSA-OAEP refuses to open it, so nothing is decrypted and the page says ${m ? "“Encrypted for your encryption key v1, which is not loaded”" : "“This report cannot be decrypted with the loaded decryption private key”"}. Loading the kept v1 file opens it.`,
-              `Öğretmen anahtarlarını yeniledi ve yalnızca yeni ${key("E", 2)} dosyasını yükledi; oysa bu ${m ? "mesaj" : "rapor"} ${Epriv} için kilitlenmişti. RSA-OAEP açmayı reddeder, hiçbir şeyin şifresi çözülmez ve sayfa ${m ? "“Encrypted for your encryption key v1, which is not loaded” (yüklü olmayan v1 anahtarınız için şifrelenmiş)" : "“This report cannot be decrypted with the loaded decryption private key” (bu rapor, yüklenen özel anahtarla çözülemez)"} yazar. Saklanan v1 dosyası yüklenince açılır.`),
+         h: t(`The teacher rotated keys and loaded only the new ${key("E", 2)} file, but this ${m ? "message" : "report"} was locked for ${Epriv}. The page picks the private key by the version stored with the item and finds none loaded (the v2 key would make RSA-OAEP refuse anyway), so nothing is decrypted and the page says ${m ? "“Encrypted for your encryption key v1, which is not loaded”" : "“This report was encrypted for your encryption key v1. Load that version's decryption key file…”"}. Loading the kept v1 file in its own row, next to v2, opens it.`,
+              `Öğretmen anahtarlarını yeniledi ve yalnızca yeni ${key("E", 2)} dosyasını yükledi; oysa bu ${m ? "mesaj" : "rapor"} ${Epriv} için kilitlenmişti. Sayfa özel anahtarı öğede saklanan sürüme göre seçer ve yüklü bir anahtar bulamaz (v2 anahtarıyla RSA-OAEP zaten reddederdi); hiçbir şeyin şifresi çözülmez ve sayfa ${m ? "“Encrypted for your encryption key v1, which is not loaded” (yüklü olmayan v1 anahtarınız için şifrelenmiş)" : "“This report was encrypted for your encryption key v1. Load that version's decryption key file…” (bu rapor v1 anahtarınız için şifrelendi; o sürümün dosyasını yükleyin)"} yazar. Saklanan v1 dosyası, v2'nin yanında kendi satırına yüklenince açılır.`),
          parts: [["ct", p.ct], ["wk", 384]], label: t("✕ wrong key", "✕ yanlış anahtar"), cls: "bad"}
       : {t: t("Unlock the DES key with the teacher's E", "DES anahtarını öğretmenin E anahtarıyla aç"),
          h: t(`RSA-OAEP with the teacher's private ${Epriv} gives back the 8-byte DES key${m ? "; when the student rereads the message, the second copy and the student's own E are used" : ""}. OAEP checks itself, so a wrong private key fails here instead of producing a wrong DES key.${forged ? " The forger's DES key opens fine: anyone can lock a key with a public E." : ""}`,
@@ -1295,11 +1296,15 @@ const TABLES = {
   documents: {one: ["one sealed report", "bir mühürlü rapor"], cols: [["id", "PK"], ["relationship_id", "FK"], ["sender_id", "FK"], ["filename"], ["storage_name", "unique"], ["ciphertext_size"], ["iv"], ["wrapped_des_key"], ["recipient_key_id", "FK"], ["signing_key_id", "FK"], ["created_at"]],
     lock: ["wrapped_des_key"],
     sample: () => [["filename", "Summer_Training_Report.pdf", 1], ["ciphertext_size", num(44520), 1], ["storage_name", "67da6578-4b74-432b-ae52-…", 1], ["wrapped_des_key", "384 B: 6e 3a 0f 91 …", 0]]},
+  request_logs: {one: ["one change or refused request, for the Sysadmin's request log", "Sysadmin'in istek kaydı için bir değişiklik ya da reddedilen bir istek"],
+    cols: [["id", "PK"], ["created_at"], ["client_ip"], ["username"], ["role"], ["method"], ["path"], ["status_code"], ["duration_ms"]],
+    lock: [], foot: ["no foreign key: the username is kept as text, so entries stay after an account is deleted", "yabancı anahtar yok: kullanıcı adı metin olarak tutulur, böylece hesap silinse de kayıtlar kalır"],
+    sample: () => [["username", "22001234 (student)", 1], ["path", "POST /api/relationships/…/messages", 1], ["status_code", "201", 1], ["client_ip", "192.168.77.21", 1]]},
   volume: {one: ["volume stma_documents, mounted at /app/storage: one file per report, named by storage_name", "stma_documents volume'u, /app/storage'a bağlı: her rapor için bir dosya, adı storage_name"], cols: [["67da6578-4b74-…", "file"]],
     lock: ["67da6578-4b74-…"], title: "stma_documents",
     sample: () => [["67da6578-4b74-…", "94 3a d2 60 04 e0 95 1f 84 68 27 52 … (no %PDF header)", 0]]},
 };
-const DB = {count: {users: 3, login_sessions: 2, relationships: 1, public_keys: 4, chat_messages: 3, documents: 1, volume: 1}, lit: new Set(), written: {}, busy: false};
+const DB = {count: {users: 3, login_sessions: 2, relationships: 1, public_keys: 4, chat_messages: 3, documents: 1, volume: 1, request_logs: 16}, lit: new Set(), written: {}, busy: false};
 // edges: [child table, parent table, label, kind]
 const EDGES = [
   ["login_sessions", "users", "user_id"], ["relationships", "users", "student_id, evaluator_id"], ["public_keys", "users", "user_id"],
@@ -1406,9 +1411,13 @@ async function dbAct(act) {
       `Şifreli metnin kendisi, 44.127 baytlık bir PDF için <b>${num(sz.report)} bayt</b>, stma_documents volume'una rastgele storage_name adıyla yazılır. Onu yalnızca öğretmenin tarayıcısı açabilir.`, {volume: 1});
   } else if (act === "rotate") {
     await step(["public_keys", "users"], ["public_keys>users"], {public_keys: ["version", "public_key_pem"]},
-      `Rotation adds the teacher's ${key("S", 2, 1)} and ${key("E", 2, 1)} as new rows with version 2. The version 1 rows stay, because older messages and reports name them in recipient_key_id and signing_key_id.`,
-      `Anahtar yenileme, öğretmenin ${key("S", 2, 1)} ve ${key("E", 2, 1)} anahtarlarını sürüm 2 olarak yeni satırlara ekler. Sürüm 1 satırları kalır, çünkü eski mesajlar ve raporlar onları recipient_key_id ve signing_key_id sütunlarında gösterir.`, {public_keys: 2});
+      `Rotation adds the teacher's ${key("S", 2, 1)} and ${key("E", 2, 1)} as new rows with version 2. STMA demands it once the newest keys are 90 days old, and from then on the server accepts only version 2 for new items. The version 1 rows stay, because older messages and reports name them in recipient_key_id and signing_key_id.`,
+      `Anahtar yenileme, öğretmenin ${key("S", 2, 1)} ve ${key("E", 2, 1)} anahtarlarını sürüm 2 olarak yeni satırlara ekler. En yeni anahtarlar 90 günlük olunca STMA bunu zorunlu kılar ve sunucu bundan sonra yeni öğeler için yalnızca sürüm 2'yi kabul eder. Sürüm 1 satırları kalır, çünkü eski mesajlar ve raporlar onları recipient_key_id ve signing_key_id sütunlarında gösterir.`, {public_keys: 2});
   }
+  const requests = {signup: 2, pair: 1, keys: 4, message: 1, report: 1, rotate: 2}[act];
+  await step(["request_logs"], [], {request_logs: ["created_at", "client_ip", "username", "role", "method", "path", "status_code", "duration_ms"]},
+    `Each of these ${requests === 1 ? "requests" : `${requests} requests`} also adds a <b>request_logs</b> row for the Sysadmin: time, client IP, account, method, path, status and duration. Successful reads are not logged, and no content ever is.`,
+    `Bu ${requests === 1 ? "istek" : `${requests} isteğin her biri`} Sysadmin için bir <b>request_logs</b> satırı da ekler: zaman, istemci IP'si, hesap, yöntem, yol, durum ve süre. Başarılı okumalar kaydedilmez, içerik ise hiçbir zaman.`, {request_logs: requests});
   DB.lit = new Set(); DB.written = {}; renderDb();
   DB.busy = false; $$("#db-ctl button").forEach(b => b.disabled = false);
 }
@@ -1425,7 +1434,7 @@ const UC = [
   {n: ["Register and sign in", "Kayıt olmak ve oturum açmak"], ep: "POST /api/auth/register, /login", ok: ["student", "teacher", "admin"],
     note: {admin: ["sign in only: the account is made on the server with stma.cli", "yalnızca oturum açar: hesap sunucuda stma.cli ile açılır"]}},
   {n: ["Chat with the partner", "Eşiyle sohbet etmek"], ep: "GET, POST /api/relationships/{id}/messages", ok: ["student", "teacher"], no: {admin: [404, "Relationship not found."]}},
-  {n: ["Generate and rotate RSA keys", "RSA anahtarı üretmek ve yenilemek"], ep: "POST /api/relationships/{id}/keys", ok: ["student", "teacher"], no: {admin: [404, "Relationship not found."]}},
+  {n: ["Generate and rotate RSA keys, at least every 90 days", "RSA anahtarı üretmek ve en geç 90 günde bir yenilemek"], ep: "POST /api/relationships/{id}/keys", ok: ["student", "teacher"], no: {admin: [404, "Relationship not found."]}},
   {n: ["Send a signed, DES-encrypted report", "İmzalı, DES ile şifreli rapor göndermek"], ep: "POST /api/relationships/{id}/documents", ok: ["student", "teacher"], no: {admin: [404, "Relationship not found."]}},
   {n: ["Verify and download a report", "Raporu doğrulayıp indirmek"], ep: "GET /api/relationships/{id}/documents", ok: ["student", "teacher"], no: {admin: [404, "Relationship not found."]}},
   {n: ["Add a student by School ID", "Okul numarasıyla öğrenci eklemek"], ep: "POST /api/relationships", ok: ["teacher"], no: {student: [403, "This operation is not permitted."], admin: [403, "This operation is not permitted."]}},
@@ -1433,12 +1442,13 @@ const UC = [
   {n: ["Assign account roles", "Hesaplara rol atamak"], ep: "PATCH /api/admin/users/{id}/role", ok: ["admin"], no: {student: [403, "This operation is not permitted."], teacher: [403, "This operation is not permitted."]}},
   {n: ["Delete an account", "Hesap silmek"], ep: "DELETE /api/admin/users/{id}", ok: ["admin"], no: {student: [403, "This operation is not permitted."], teacher: [403, "This operation is not permitted."]}},
   {n: ["View server health", "Sunucu sağlığını görmek"], ep: "GET /api/admin/health", ok: ["admin"], no: {student: [403, "This operation is not permitted."], teacher: [403, "This operation is not permitted."]}},
+  {n: ["Read the request log", "İstek kaydını okumak"], ep: "GET /api/admin/logs", ok: ["admin"], no: {student: [403, "This operation is not permitted."], teacher: [403, "This operation is not permitted."]}},
   {n: ["Read someone else's conversation", "Başkasının konuşmasını okumak"], ep: "GET /api/relationships/{other}/messages", ok: [], no: {student: [404, "Relationship not found."], teacher: [404, "Relationship not found."], admin: [404, "Relationship not found."]}},
 ];
 const ROLE = {
   student: {name: ["Student", "Öğrenci"], sub: ["Registers, then waits for a role. Works only inside the conversations a teacher opened.", "Kayıt olur, sonra rol bekler. Yalnızca bir öğretmenin açtığı konuşmalarda çalışır."]},
   teacher: {name: ["Teacher (evaluator)", "Öğretmen (değerlendirici)"], sub: ["Adds students by exact School ID and can end a relationship.", "Öğrencileri tam okul numarasıyla ekler ve bir ilişkiyi sonlandırabilir."]},
-  admin: {name: ["Sysadmin", "Sysadmin"], sub: ["Manages accounts and watches health. Even the conversation list answers 403: Sysadmins do not access client workspaces.", "Hesapları yönetir ve sağlığı izler. Konuşma listesi bile 403 döner: Sysadmins do not access client workspaces."]},
+  admin: {name: ["Sysadmin", "Sysadmin"], sub: ["Manages accounts, watches health and reads the request log. Even the conversation list answers 403: Sysadmins do not access client workspaces.", "Hesapları yönetir, sağlığı izler ve istek kaydını okur. Konuşma listesi bile 403 döner: Sysadmins do not access client workspaces."]},
 };
 const RS = {role: "student", lit: -1, busy: false};
 function renderRoles() {

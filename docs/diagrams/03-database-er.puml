@@ -82,6 +82,22 @@ entity documents {
   * created_at : timestamp
 }
 
+entity request_logs {
+  * id : integer <<PK>>
+  --
+  * created_at : timestamp
+  client_ip : varchar(64)
+  username : varchar(80)
+  role : varchar(20)
+  * method : varchar(10)
+  * path : varchar(255)
+  * status_code : integer
+  * duration_ms : integer
+  ..
+  no foreign key: the username
+  is kept as text
+}
+
 users ||--o{ login_sessions : "user_id"
 users ||--o{ public_keys : "user_id"
 users ||--o{ relationships : "student_id"

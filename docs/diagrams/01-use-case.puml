@@ -13,7 +13,7 @@ actor Sysadmin
 rectangle "STMA" {
   usecase "Register and sign in" as UC1
   usecase "Chat with partner" as UC2
-  usecase "Generate / rotate RSA keys" as UC3
+  usecase "Generate / rotate RSA keys\n(compulsory every 90 days)" as UC3
   usecase "Send signed,\nDES-encrypted report" as UC4
   usecase "Verify and download report" as UC5
   usecase "Add student by School ID" as UC6
@@ -21,6 +21,7 @@ rectangle "STMA" {
   usecase "Assign account roles" as UC8
   usecase "Delete account" as UC9
   usecase "View server health" as UC10
+  usecase "Read the request log" as UC11
 }
 
 Student --> UC1
@@ -40,4 +41,5 @@ UC7 <-- Evaluator
 Sysadmin --> UC8
 Sysadmin --> UC9
 Sysadmin --> UC10
+Sysadmin --> UC11
 @enduml

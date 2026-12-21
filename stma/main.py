@@ -2,24 +2,35 @@ from __future__ import annotations
 
 import base64
 import binascii
+import logging
 import os
 import re
-from datetime import UTC, datetime
+import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
 from Crypto.Cipher import DES
 from Crypto.PublicKey import RSA
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from stma.database import create_database, initialize_database
-from stma.models import ChatMessage, Document, LoginSession, PublicKey, Relationship, User
+from stma.models import (
+    ChatMessage,
+    Document,
+    LoginSession,
+    PublicKey,
+    Relationship,
+    RequestLog,
+    User,
+)
 from stma.schemas import (
     Credentials,
     DocumentUpload,
@@ -31,6 +42,7 @@ from stma.schemas import (
     Registration,
     RelationshipCreate,
     RelationshipView,
+    RequestLogView,
     RoleAssignment,
     StudentSelection,
     TokenView,
@@ -45,10 +57,22 @@ from stma.security import (
     verify_password,
 )
 
+logger = logging.getLogger(__name__)
 bearer_scheme = HTTPBearer(auto_error=False)
 SAFE_FILENAME = re.compile(r"^[^/\\\x00-\x1f\x7f]+$")
 # A message is at most 4000 characters (16000 UTF-8 bytes) plus its signature and padding.
 MAX_MESSAGE_CIPHERTEXT_BYTES = 20 * 1024
+# The request log keeps this many of the newest entries.
+REQUEST_LOG_LIMIT = 10_000
+
+
+def _as_utc(moment: datetime) -> datetime:
+    # SQLite returns times without a time zone; every stored time is UTC.
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _person(user: User) -> str:
+    return " ".join(filter(None, [user.first_name, user.last_name])) or user.username
 
 
 def _decode_b64(value: str, field: str) -> bytes:
@@ -110,11 +134,15 @@ def create_app(
     max_document_bytes: int | None = None,
     session_hours: int | None = None,
     initialize_schema: bool = True,
+    key_max_age_days: int | None = None,
 ) -> FastAPI:
     database_url = database_url or os.getenv("DATABASE_URL", "sqlite:///./stma.db")
     storage_dir = Path(storage_dir or os.getenv("STMA_STORAGE_DIR", "./storage")).resolve()
     max_document_bytes = max_document_bytes or int(os.getenv("STMA_MAX_DOCUMENT_BYTES", "15728640"))
     session_hours = session_hours or int(os.getenv("STMA_SESSION_HOURS", "12"))
+    # Keys older than this may not be used for new messages and reports (Section 6.5.4).
+    key_max_age_days = key_max_age_days or int(os.getenv("STMA_KEY_MAX_AGE_DAYS", "90"))
+    key_lifetime = timedelta(days=key_max_age_days)
 
     engine, session_factory = create_database(database_url)
     if initialize_schema:
@@ -127,6 +155,7 @@ def create_app(
     app.state.storage_dir = storage_dir
     app.state.max_document_bytes = max_document_bytes
     app.state.session_hours = session_hours
+    app.state.key_lifetime = key_lifetime
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
     @app.middleware("http")
@@ -137,6 +166,46 @@ def create_app(
         if request.url.path == "/" or request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-cache"
         return response
+
+    def store_request_log(entry: RequestLog) -> None:
+        try:
+            with session_factory.begin() as db:
+                db.add(entry)
+                db.flush()
+                # Now and then drop the oldest entries, so the log cannot grow without limit.
+                if entry.id % 100 == 0:
+                    db.execute(
+                        delete(RequestLog).where(RequestLog.id <= entry.id - REQUEST_LOG_LIMIT)
+                    )
+        except Exception:  # a failed log entry must never fail the request itself
+            logger.exception("Could not store a request log entry.")
+
+    @app.middleware("http")
+    async def record_request(request: Request, call_next):
+        # Writes the request log that the Sysadmin reads on the dashboard (GET /api/admin/logs).
+        started = time.perf_counter()
+        status_code = 500
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            return response
+        finally:
+            # Successful reads are left out: the clients repeat them every 3 to 5 seconds, and
+            # they change nothing. Every change and every refused request is stored.
+            if request.url.path.startswith("/api/") and (
+                request.method != "GET" or status_code >= 400
+            ):
+                username, role = getattr(request.state, "log_user", (None, None))
+                entry = RequestLog(
+                    client_ip=request.client.host if request.client else None,
+                    username=username,
+                    role=role,
+                    method=request.method,
+                    path=request.url.path[:255],
+                    status_code=status_code,
+                    duration_ms=round((time.perf_counter() - started) * 1000),
+                )
+                await run_in_threadpool(store_request_log, entry)
 
     @app.get("/", include_in_schema=False)
     def login_page() -> FileResponse:
@@ -166,6 +235,7 @@ def create_app(
         if user is None:
             raise HTTPException(status_code=401, detail="Session user no longer exists.")
         request.state.login_session = login
+        request.state.log_user = (user.username, user.role)
         return user
 
     def require_role(user: User, role: str) -> None:
@@ -190,8 +260,49 @@ def create_app(
             else relationship.student_id
         )
 
+    def key_view(key: PublicKey) -> PublicKeyView:
+        created_at = _as_utc(key.created_at)
+        expires_at = created_at + key_lifetime
+        return PublicKeyView(
+            id=key.id,
+            user_id=key.user_id,
+            purpose=key.purpose,
+            version=key.version,
+            public_key_pem=key.public_key_pem,
+            created_at=created_at,
+            expires_at=expires_at,
+            expired=expires_at <= datetime.now(UTC),
+        )
+
+    def require_current_key(db: Session, key: PublicKey, owner: User, user: User) -> None:
+        """A new message or report may only use the newest key version of each user, and only
+        while that key is younger than the key lifetime: this makes the rotation compulsory.
+        Older keys stay in the database, so older items can still be opened."""
+        newest = db.scalar(
+            select(func.max(PublicKey.version)).where(
+                PublicKey.user_id == key.user_id, PublicKey.purpose == key.purpose
+            )
+        )
+        expired = _as_utc(key.created_at) + key_lifetime <= datetime.now(UTC)
+        days = key_lifetime.days
+        if owner.id == user.id:
+            if key.version != newest:
+                detail = "Your keys were replaced by newer ones. Load the private key files of your newest keys in the Security keys tab."
+            elif expired:
+                detail = f"Your keys are more than {days} days old. Generate new keys in the Security keys tab to continue."
+            else:
+                return
+        elif key.version != newest:
+            detail = f"{_person(owner)} has generated new keys. Send again to use them."
+        elif expired:
+            detail = f"{_person(owner)}\u2019s keys are more than {days} days old. You can send again after they generate new keys."
+        else:
+            return
+        raise HTTPException(status_code=409, detail=detail)
+
     @app.post("/api/auth/register", response_model=UserView, status_code=201)
-    def register(payload: Registration, db: Session = Depends(get_db)) -> User:
+    def register(payload: Registration, request: Request, db: Session = Depends(get_db)) -> User:
+        request.state.log_user = (payload.school_id.strip(), "pending")
         user = User(
             username=payload.school_id.strip(),
             password_hash=hash_password(payload.password),
@@ -210,8 +321,10 @@ def create_app(
         return user
 
     @app.post("/api/auth/login", response_model=TokenView)
-    def login(payload: Credentials, db: Session = Depends(get_db)) -> TokenView:
+    def login(payload: Credentials, request: Request, db: Session = Depends(get_db)) -> TokenView:
         user = db.scalar(select(User).where(User.username == payload.username))
+        # The log names the account that was tried, also when the attempt fails.
+        request.state.log_user = (payload.username, user.role if user else None)
         if user is None or not verify_password(user.password_hash, payload.password):
             raise HTTPException(status_code=401, detail="Invalid username or password.")
         if user.role == "pending":
@@ -567,7 +680,7 @@ def create_app(
         payload: PublicKeyCreate,
         user: User = Depends(current_user),
         db: Session = Depends(get_db),
-    ) -> PublicKey:
+    ) -> PublicKeyView:
         relationship = get_relationship(db, relationship_id)
         require_participant(relationship, user)
         try:
@@ -594,7 +707,7 @@ def create_app(
         db.add(record)
         db.commit()
         db.refresh(record)
-        return record
+        return key_view(record)
 
     @app.get(
         "/api/relationships/{relationship_id}/keys",
@@ -604,16 +717,17 @@ def create_app(
         relationship_id: str,
         user: User = Depends(current_user),
         db: Session = Depends(get_db),
-    ) -> list[PublicKey]:
+    ) -> list[PublicKeyView]:
         relationship = get_relationship(db, relationship_id)
         require_participant(relationship, user)
-        return list(
-            db.scalars(
+        return [
+            key_view(key)
+            for key in db.scalars(
                 select(PublicKey)
                 .where(PublicKey.user_id.in_([relationship.student_id, relationship.evaluator_id]))
-                .order_by(PublicKey.created_at)
+                .order_by(PublicKey.created_at, PublicKey.version)
             )
-        )
+        ]
 
     @app.post(
         "/api/relationships/{relationship_id}/messages",
@@ -657,6 +771,10 @@ def create_app(
             sender_key,
             "Sender's wrapped key is not valid for the selected sender key.",
         )
+        recipient = db.get(User, recipient_id)
+        require_current_key(db, recipient_key, recipient, user)
+        require_current_key(db, sender_key, user, user)
+        require_current_key(db, signing_key, user, user)
 
         message = ChatMessage(
             relationship_id=relationship.id,
@@ -728,6 +846,8 @@ def create_app(
         _require_wrapped_key_size(
             wrapped_key, recipient_key, "Wrapped key is not valid for the selected recipient key."
         )
+        require_current_key(db, recipient_key, db.get(User, recipient_id), user)
+        require_current_key(db, signing_key, user, user)
 
         storage_name = str(uuid4())
         storage_path = request.app.state.storage_dir / storage_name
@@ -845,6 +965,24 @@ def create_app(
             or 0,
             "documents": db.scalar(select(func.count()).select_from(Document)) or 0,
         }
+
+    @app.get("/api/admin/logs", response_model=list[RequestLogView])
+    def admin_logs(
+        failures_only: bool = False,
+        limit: int = Query(default=200, ge=1, le=500),
+        user: User = Depends(current_user),
+        db: Session = Depends(get_db),
+    ) -> list[RequestLogView]:
+        require_role(user, "sysadmin")
+        query = select(RequestLog).order_by(RequestLog.id.desc()).limit(limit)
+        if failures_only:
+            query = query.where(RequestLog.status_code >= 400)
+        views = []
+        for entry in db.scalars(query):
+            view = RequestLogView.model_validate(entry)
+            view.created_at = _as_utc(entry.created_at)
+            views.append(view)
+        return views
 
     return app
 

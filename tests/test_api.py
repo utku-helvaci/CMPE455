@@ -356,17 +356,26 @@ def test_registration_login_and_relationship_access(tmp_path):
 
         report = b"Student training report"
         encrypted = encrypt_document(report, signing_private, recipient_public)
+        report_upload = {
+            "filename": "training-report.pdf",
+            "ciphertext_b64": base64.b64encode(encrypted.ciphertext).decode("ascii"),
+            "iv_b64": base64.b64encode(encrypted.iv).decode("ascii"),
+            "wrapped_des_key_b64": base64.b64encode(encrypted.wrapped_key).decode("ascii"),
+            "recipient_key_id": encryption_key.json()["id"],
+            "signing_key_id": signing_key.json()["id"],
+        }
+        # After a rotation the replaced key may no longer be used for new items.
+        to_replaced_key = client.post(
+            f"/api/relationships/{relationship_id}/documents",
+            headers=student_headers,
+            json=report_upload,
+        )
+        assert to_replaced_key.status_code == 409
+        assert "has generated new keys" in to_replaced_key.json()["detail"]
         uploaded = client.post(
             f"/api/relationships/{relationship_id}/documents",
             headers=student_headers,
-            json={
-                "filename": "training-report.pdf",
-                "ciphertext_b64": base64.b64encode(encrypted.ciphertext).decode("ascii"),
-                "iv_b64": base64.b64encode(encrypted.iv).decode("ascii"),
-                "wrapped_des_key_b64": base64.b64encode(encrypted.wrapped_key).decode("ascii"),
-                "recipient_key_id": encryption_key.json()["id"],
-                "signing_key_id": signing_key.json()["id"],
-            },
+            json={**report_upload, "recipient_key_id": rotated_key.json()["id"]},
         )
         assert uploaded.status_code == 201
         assert report not in b"".join(

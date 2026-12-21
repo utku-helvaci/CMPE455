@@ -270,14 +270,16 @@
               <p id="key-message" class="inline-message" role="status" hidden></p>
               <div id="key-list" class="key-list"></div>
               <div class="private-key-controls">
+                <h4 class="private-key-heading">Your private key files</h4>
+                <p class="private-key-help">
+                  Each key version has its own row, newest first. Load the newest version to send. Load older
+                  versions too to read the messages and reports that were encrypted for them.
+                </p>
                 <p class="private-key-warning">
                   Keep private keys only on this device. These PEM files are not password-encrypted; protect local
                   access, keep secure backups, and do not put them in shared folders.
                 </p>
-                <label for="signing-private-key">Your signing private key</label>
-                <input id="signing-private-key" type="file" accept=".pem,.key">
-                <label for="encryption-private-key">Your decryption private key</label>
-                <input id="encryption-private-key" type="file" accept=".pem,.key">
+                <div id="private-key-slots" class="private-key-slots"></div>
               </div>
             </section>
           </div>
@@ -309,9 +311,50 @@
             <p id="health-message" class="inline-message" role="alert" hidden></p>
             <div id="health-stats" class="health-stats"></div>
           </section>
+          <section class="admin-logs" aria-labelledby="logs-heading">
+            <div class="admin-section-heading">
+              <div>
+                <p class="eyebrow">REQUEST LOG</p>
+                <h2 id="logs-heading">Server requests</h2>
+              </div>
+              <label class="log-filter">
+                <span class="sr-only">Show</span>
+                <select id="log-filter">
+                  <option value="all">All entries</option>
+                  <option value="failures">Refused requests only</option>
+                </select>
+              </label>
+            </div>
+            <p class="admin-description">
+              Sign-ins, sign-outs, changes and refused requests, newest first, updated every 5 seconds. Successful
+              reads are not kept, because the clients repeat them every few seconds. The log never contains message
+              text, report contents, keys or passwords.
+            </p>
+            <p id="logs-message" class="inline-message" role="alert" hidden></p>
+            <div class="log-table-wrap">
+              <table class="log-table">
+                <thead>
+                  <tr><th>Time</th><th>Account</th><th>Client IP</th><th>Request</th><th>Status</th><th>ms</th></tr>
+                </thead>
+                <tbody id="log-rows"></tbody>
+              </table>
+            </div>
+          </section>
         </div>
       </section>
       <p id="logout-message" class="workspace-toast" role="alert" hidden></p>
+      <dialog id="renew-dialog" class="renew-dialog" aria-labelledby="renew-title" aria-describedby="renew-text">
+        <p class="eyebrow">KEY ROTATION</p>
+        <h2 id="renew-title">Time to renew your keys</h2>
+        <p id="renew-text" class="renew-text"></p>
+        <p id="renew-message" class="inline-message" role="alert" hidden></p>
+        <div id="renew-downloads" class="private-key-downloads" hidden></div>
+        <div class="renew-actions">
+          <button id="renew-sign-out" class="secondary-button" type="button">Sign out</button>
+          <button id="renew-generate" class="primary-button compact-button" type="button">Generate new keys</button>
+          <button id="renew-continue" class="primary-button compact-button" type="button" hidden>Continue</button>
+        </div>
+      </dialog>
     </section>
 
     <script src="/static/workspace.js" defer></script>

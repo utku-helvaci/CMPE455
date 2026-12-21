@@ -17,7 +17,7 @@ B -> B : 2. package = signature length + signature + file
 B -> B : 3. make random 8-byte DES key and 8-byte IV,\nencrypt package (DES-CBC, PKCS#7 padding)
 B -> B : 4. encrypt DES key with evaluator's\nencryption PUBLIC key (RSA-OAEP)
 B -> S : 5. upload ciphertext, IV, wrapped DES key,\nIDs of the two public keys (HTTPS)
-S -> S : check sender is in the relationship,\nkeys belong to the right users, sizes are valid
+S -> S : check sender is in the relationship,\nkeys belong to the right users, are their newest\nversions and younger than 90 days, sizes are valid
 S -> FS : save ciphertext under a random name
 S -> DB : insert row into documents
 S --> B : 201 Created
