@@ -26,8 +26,13 @@ live() {
   while :; do
     # the pages ask for news every 3 to 5 seconds, so the app's own log shows who is connected
     clients=$(_stma logs --since 12s --no-log-prefix app 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+){3}:[0-9]+ - "GET /api' | cut -d: -f1 | sort -u | sed "s/.*/'&'/" | paste -sd, -)
-    clients=$(_sql -At -F '  ' -c "SELECT DISTINCT client_ip, username || ' (' || role || ')' FROM request_logs
-      WHERE client_ip IN (${clients:-NULL}) AND path = '/api/auth/login' AND status_code = 200 AND created_at > now() - interval '12 hours' ORDER BY 1, 2")
+    # signing out deletes the session, and an open session ends 12 hours after its sign-in,
+    # so the end of the session leads to the sign-in in the request log and to its address
+    clients=$(_sql -At -F '  ' -c "SELECT DISTINCT l.client_ip, u.username || ' (' || u.role || ')'
+      FROM login_sessions s JOIN users u ON u.id = s.user_id JOIN request_logs l ON l.username = u.username
+      WHERE l.client_ip IN (${clients:-NULL}) AND l.path = '/api/auth/login' AND l.status_code = 200 AND s.expires_at > now()
+        AND l.created_at BETWEEN s.expires_at - interval '12 hours' AND s.expires_at - interval '12 hours' + interval '10 seconds'
+      ORDER BY 1, 2")
     events=$(_sql -c "SET TIME ZONE '$STMA_ZONE'" -c "
       SELECT to_char(e.at, 'DD Mon HH24:MI:SS') AS time, u.username AS client, e.what AS step, e.value
       FROM (
