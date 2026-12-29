@@ -1,0 +1,3 @@
+[submodule "docs/CMPE455-presentation-guide"]
+	path = docs/CMPE455-presentation-guide
+	url = https://github.com/utku-helvaci/CMPE455-presentation-guide
