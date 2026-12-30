@@ -70,9 +70,9 @@ def test_cli_refuses_to_overwrite_an_existing_file(tmp_path):
                 "--signer-public-key",
                 str(signer_key_path),
                 "--iv-hex",
-                iv.hex(),
+                "x" + iv.hex(),
                 "--wrapped-key-hex",
-                wrapped_key.hex(),
+                "0x" + wrapped_key.hex(),
             ]
         )
 

@@ -16,6 +16,10 @@ from Crypto.Util.Padding import unpad
 
 
 def _hex_bytes(value: str) -> bytes:
+    if value.startswith("\\x"):
+        value = value[2:]
+    elif value.startswith(("0x", "0X", "x", "X")):
+        value = value[1:] if value[:1].lower() == "x" else value[2:]
     try:
         return bytes.fromhex(value)
     except ValueError as exc:
