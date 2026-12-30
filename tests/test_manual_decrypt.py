@@ -2,7 +2,7 @@ import struct
 
 import pytest
 from Crypto.Cipher import DES, PKCS1_OAEP
-from Crypto.Hash import SHA256
+from Crypto.Hash import SHA1, SHA256
 from Crypto.PublicKey import RSA
 from Crypto.Signature import pss
 from Crypto.Util.Padding import pad
@@ -10,7 +10,7 @@ from Crypto.Util.Padding import pad
 from manual_decrypt import decode_file, main
 
 
-def make_encrypted_file(document):
+def make_encrypted_file(document, oaep_hash=SHA256):
     signer = RSA.generate(2048)
     recipient = RSA.generate(2048)
     des_key = b"8bytekey"
@@ -18,7 +18,7 @@ def make_encrypted_file(document):
     signature = pss.new(signer).sign(SHA256.new(document))
     payload = struct.pack(">I", len(signature)) + signature + document
     ciphertext = DES.new(des_key, DES.MODE_CBC, iv).encrypt(pad(payload, DES.block_size))
-    wrapped_key = PKCS1_OAEP.new(recipient.public_key(), hashAlgo=SHA256).encrypt(des_key)
+    wrapped_key = PKCS1_OAEP.new(recipient.public_key(), hashAlgo=oaep_hash).encrypt(des_key)
     return signer, recipient, iv, ciphertext, wrapped_key
 
 
@@ -46,6 +46,23 @@ def test_decode_file_reports_when_signature_is_not_checked():
 
     assert result == document
     assert not verified
+
+
+def test_decode_file_supports_oaep_sha1():
+    document = b"decoded document"
+    signer, recipient, iv, ciphertext, wrapped_key = make_encrypted_file(document, SHA1)
+
+    result, verified = decode_file(
+        ciphertext,
+        recipient.export_key(),
+        iv,
+        wrapped_key,
+        signer.public_key().export_key(),
+        "SHA1",
+    )
+
+    assert result == document
+    assert verified
 
 
 def test_cli_refuses_to_overwrite_an_existing_file(tmp_path):

@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from Crypto.Cipher import DES, PKCS1_OAEP
-from Crypto.Hash import SHA256
+from Crypto.Hash import SHA1, SHA256
 from Crypto.PublicKey import RSA
 from Crypto.Signature import pss
 from Crypto.Util.Padding import unpad
@@ -32,6 +32,7 @@ def decode_file(
     iv: bytes,
     wrapped_key: bytes,
     signer_public_key_pem: bytes | None = None,
+    oaep_hash: str = "SHA256",
 ) -> tuple[bytes, bool]:
     if len(iv) != DES.block_size:
         raise ValueError("The DES-CBC IV must be exactly 8 bytes.")
@@ -42,10 +43,16 @@ def decode_file(
     if not recipient_key.has_private():
         raise ValueError("The RSA decryption key must be a private key.")
 
+    if oaep_hash == "SHA1":
+        hash_algorithm = SHA1
+    elif oaep_hash == "SHA256":
+        hash_algorithm = SHA256
+    else:
+        raise ValueError("OAEP hash must be SHA1 or SHA256.")
     try:
-        des_key = PKCS1_OAEP.new(recipient_key, hashAlgo=SHA256).decrypt(wrapped_key)
+        des_key = PKCS1_OAEP.new(recipient_key, hashAlgo=hash_algorithm).decrypt(wrapped_key)
     except ValueError as exc:
-        raise ValueError("Could not unwrap the DES key with RSA-OAEP/SHA-256.") from exc
+        raise ValueError(f"Could not unwrap the DES key with RSA-OAEP/{oaep_hash}.") from exc
     if len(des_key) != DES.block_size:
         raise ValueError("The unwrapped DES key must be exactly 8 bytes.")
 
@@ -86,6 +93,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("ciphertext", type=Path)
     parser.add_argument("output", type=Path, help="output path must not already exist")
     parser.add_argument("--private-key", required=True, type=Path, help="RSA private-key PEM")
+    parser.add_argument(
+        "--oaep-hash",
+        choices=("SHA1", "SHA256"),
+        default="SHA256",
+        help="hash used for RSA-OAEP (default: SHA256)",
+    )
     parser.add_argument("--iv-hex", required=True, type=_hex_bytes, help="8-byte IV in hex")
     parser.add_argument(
         "--wrapped-key-hex",
@@ -107,6 +120,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.iv_hex,
             args.wrapped_key_hex,
             args.signer_public_key.read_bytes() if args.signer_public_key else None,
+            args.oaep_hash,
         )
         file_descriptor = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(file_descriptor, "wb") as output_file:
